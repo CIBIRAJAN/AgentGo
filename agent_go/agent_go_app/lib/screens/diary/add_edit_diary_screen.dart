@@ -23,11 +23,14 @@ class _AddEditDiaryScreenState extends State<AddEditDiaryScreen> {
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _addressController = TextEditingController();
+  final TextEditingController _noteController = TextEditingController();
+  final TextEditingController _amountController = TextEditingController();
 
   DateTime? _date1;
   DateTime? _date2;
   DateTime? _date3;
 
+  bool _isPaid = false;
   bool _isSaving = false;
   bool _isFetchingLocation = false;
 
@@ -39,6 +42,13 @@ class _AddEditDiaryScreenState extends State<AddEditDiaryScreen> {
       _nameController.text = widget.diary!.name;
       _phoneController.text = widget.diary!.phoneNumber ?? '';
       _addressController.text = widget.diary!.address ?? '';
+      _noteController.text = widget.diary!.note ?? '';
+      _isPaid = widget.diary!.isPaid;
+      if (widget.diary!.amountReceived != null) {
+        final amt = widget.diary!.amountReceived!;
+        _amountController.text =
+            amt == amt.truncateToDouble() ? amt.toInt().toString() : amt.toString();
+      }
       _date1 = widget.diary!.appointmentDate1;
       _date2 = widget.diary!.appointmentDate2;
       _date3 = widget.diary!.appointmentDate3;
@@ -50,6 +60,8 @@ class _AddEditDiaryScreenState extends State<AddEditDiaryScreen> {
     _nameController.dispose();
     _phoneController.dispose();
     _addressController.dispose();
+    _noteController.dispose();
+    _amountController.dispose();
     super.dispose();
   }
 
@@ -138,6 +150,13 @@ class _AddEditDiaryScreenState extends State<AddEditDiaryScreen> {
     }
   }
 
+  double? _parseAmount() {
+    if (!_isPaid) return null;
+    final raw = _amountController.text.trim().replaceAll(',', '');
+    if (raw.isEmpty) return null;
+    return double.tryParse(raw);
+  }
+
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -148,6 +167,9 @@ class _AddEditDiaryScreenState extends State<AddEditDiaryScreen> {
           name: _nameController.text.trim(),
           phoneNumber: _phoneController.text.trim().isEmpty ? null : _phoneController.text.trim(),
           address: _addressController.text.trim().isEmpty ? null : _addressController.text.trim(),
+          note: _noteController.text.trim().isEmpty ? null : _noteController.text.trim(),
+          isPaid: _isPaid,
+          amountReceived: _parseAmount(),
           date1: _date1,
           date2: _date2,
           date3: _date3,
@@ -158,6 +180,10 @@ class _AddEditDiaryScreenState extends State<AddEditDiaryScreen> {
           name: _nameController.text.trim(),
           phoneNumber: _phoneController.text.trim().isEmpty ? null : _phoneController.text.trim(),
           address: _addressController.text.trim().isEmpty ? null : _addressController.text.trim(),
+          note: _noteController.text.trim().isEmpty ? null : _noteController.text.trim(),
+          isPaid: _isPaid,
+          amountReceived: _parseAmount(),
+          existingPaidAt: widget.diary!.paidAt,
           date1: _date1,
           date2: _date2,
           date3: _date3,
@@ -241,6 +267,68 @@ class _AddEditDiaryScreenState extends State<AddEditDiaryScreen> {
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _noteController,
+                decoration: const InputDecoration(
+                  labelText: 'Note',
+                  hintText: 'e.g. Paid ₹5000 cash on 12th — remember to record',
+                  prefixIcon: Icon(Icons.sticky_note_2_outlined),
+                  alignLabelWithHint: true,
+                ),
+                maxLines: 4,
+                minLines: 2,
+              ),
+              const SizedBox(height: 24),
+              // Money received tracker — the core of "remember who gave money".
+              Container(
+                decoration: BoxDecoration(
+                  color: _isPaid
+                      ? AppColors.success.withValues(alpha: 0.08)
+                      : AppColors.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: _isPaid
+                        ? AppColors.success.withValues(alpha: 0.4)
+                        : AppColors.border,
+                  ),
+                ),
+                child: Column(
+                  children: [
+                    SwitchListTile(
+                      value: _isPaid,
+                      onChanged: (val) => setState(() => _isPaid = val),
+                      activeColor: AppColors.success,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                      title: const Text('Money Received',
+                          style: TextStyle(fontWeight: FontWeight.bold)),
+                      subtitle: Text(
+                        _isPaid
+                            ? 'Marked as given — recorded so you won\'t forget'
+                            : 'Turn on when this client gives money',
+                        style: const TextStyle(fontSize: 12, color: AppColors.textTertiary),
+                      ),
+                      secondary: Icon(
+                        _isPaid ? Icons.check_circle_rounded : Icons.payments_outlined,
+                        color: _isPaid ? AppColors.success : AppColors.textTertiary,
+                      ),
+                    ),
+                    if (_isPaid)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                        child: TextFormField(
+                          controller: _amountController,
+                          decoration: const InputDecoration(
+                            labelText: 'Amount Received (₹)',
+                            prefixIcon: Icon(Icons.currency_rupee_rounded),
+                            hintText: 'e.g. 5000',
+                          ),
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        ),
+                      ),
+                  ],
+                ),
               ),
               const SizedBox(height: 32),
               const Text('Appointment Dates', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),

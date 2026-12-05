@@ -70,14 +70,14 @@ async function init() {
   const { data: { session: currentSession } } = await supabase.auth.getSession();
   session = currentSession;
 
-  if (session && session.user.user_metadata?.role !== 'admin') {
+  if (session && session.user.app_metadata?.role !== 'admin') {
     await supabase.auth.signOut();
     session = null;
     alert("Access Denied: Only administrators can access this portal.");
   }
 
   supabase.auth.onAuthStateChange(async (_event, newSession) => {
-    if (newSession && newSession.user.user_metadata?.role !== 'admin') {
+    if (newSession && newSession.user.app_metadata?.role !== 'admin') {
       await supabase.auth.signOut();
       session = null;
       alert("Access Denied: Only administrators can access this portal.");
@@ -126,7 +126,7 @@ function render() {
       if (error) {
         document.getElementById('login-error').innerText = error.message;
         btn.innerText = 'Sign In';
-      } else if (data.user?.user_metadata?.role !== 'admin') {
+      } else if (data.user?.app_metadata?.role !== 'admin') {
         await supabase.auth.signOut();
         document.getElementById('login-error').innerText = 'Access Denied: Admin role required.';
         btn.innerText = 'Sign In';

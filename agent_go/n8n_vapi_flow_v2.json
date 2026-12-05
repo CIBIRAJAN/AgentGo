@@ -1,0 +1,81 @@
+{
+  "name": "ElevenLabs Outbound Call (AgentGo) - V2",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "f776e1ea-c12c-4fc2-b4b8-ef0d7201e649",
+        "options": {}
+      },
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        250,
+        300
+      ],
+      "webhookId": "agentgo-elevenlabs-webhook"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.elevenlabs.io/v1/convai/twilio/outbound-call",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "xi-api-key",
+              "value": "REPLACE_WITH_N8N_CREDENTIAL"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "agent_id",
+              "value": "agent_8601k7kw31xaexj8j6eqs3kpmkj6"
+            },
+            {
+              "name": "agent_phone_number_id",
+              "value": "phnum_5601km5jwbj9e1es9r2zv5z5e7py"
+            },
+            {
+              "name": "to_number",
+              "value": "={{ $json.body.phone_number }}"
+            },
+            {
+              "name": "conversation_initiation_client_data",
+              "value": "={{ \n  { \n    \"dynamic_variables\": { \n      \"client_name\": $json.body.client_name, \n      \"agent_name\": $json.body.agent_name, \n      \"policy_number\": $json.body.policy_number.toString().replace(/(\\d{2})/g, '$1 '), \n      \"amount_due\": $json.body.amount_due, \n      \"pending_due_month\": $json.body.pending_due_month,\n      \"call_context\": $json.body.prompt_type == 'overdue' ? 'This is an URGENT reminder as your policy is currently in OVERDUE.' : 'This is a friendly reminder for your upcoming policy premium.',\n      \"overdue_months\": $json.body.overdue_months\n    } \n  } \n}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Trigger ElevenLabs Call",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        500,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Trigger ElevenLabs Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {}
+}

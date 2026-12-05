@@ -209,7 +209,8 @@ class _DuesListScreenState extends ConsumerState<DuesListScreen> {
   void _callClient(MonthlyDueModel due) {
     final phone = due.clientPhone ?? '';
     final cc = due.clientPhoneCc ?? '+91';
-    if (phone.isEmpty) {
+    // Unlinked dues are resolved by policy number on the server.
+    if (phone.isEmpty && due.clientId != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
             content:
@@ -317,7 +318,8 @@ class _DuesListScreenState extends ConsumerState<DuesListScreen> {
 
     final phone = due.clientPhone ?? '';
     final cc = due.clientPhoneCc ?? '+91';
-    if (phone.isEmpty) {
+    // Unlinked dues are resolved by policy number on the server.
+    if (phone.isEmpty && due.clientId != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
             content:
@@ -349,13 +351,13 @@ class _DuesListScreenState extends ConsumerState<DuesListScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Triggering AI over n8n...'),
+            content: Text('Placing AI call...'),
             backgroundColor: AppColors.primary,
           ),
         );
       }
       
-      final success = await AutoCallService.triggerAutoCall(
+      final result = await AutoCallService.triggerAutoCall(
         clientName: due.displayName,
         phoneNumber: '$cc$phone',
         policyNumber: due.policyNumber,
@@ -366,37 +368,37 @@ class _DuesListScreenState extends ConsumerState<DuesListScreen> {
       );
 
       if (mounted) {
-        if (success) {
-          if ((userNotif.isMidPlan || userNotif.isPremiumPlan) && userModel != null) {
-             try {
-               await Supabase.instance.client.rpc('log_auto_call_usage', params: {'uid': userModel.id});
-               ref.read(userProvider.notifier).refresh(); // reload to get new limits
-             } catch (_) {}
-          }
-          
+        if (result.success) {
+          // Usage, call log and reminder are recorded by the server.
+          ref.read(userProvider.notifier).refresh();
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text('AI Call initiated successfully!'),
               backgroundColor: AppColors.success,
             ),
           );
-          _reminderService.logReminder(
-            reminderType: 'call',
-            dueId: due.id,
-            clientId: due.clientId,
-            policyNumber: due.policyNumber,
-            callType: 'auto_n8n_vapi',
-          );
         } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Failed to trigger AI. Check n8n webhook URL.'),
-              backgroundColor: AppColors.error,
-            ),
-          );
+          _showAutoCallError(result);
         }
       }
     }
+  }
+
+  void _showAutoCallError(AutoCallResult result) {
+    if (result.code == 'upgrade_required' || result.code == 'limit_reached') {
+      UpgradeDialog.show(
+        context: context,
+        title: 'Upgrade Required',
+        message: result.error ?? 'Upgrade your plan to use AI voice calls.',
+      );
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('AI call failed: ${result.error ?? 'Unknown error'}'),
+        backgroundColor: AppColors.error,
+      ),
+    );
   }
 
   // ── Auto Call All Pending (Bulk) ──
@@ -426,10 +428,11 @@ class _DuesListScreenState extends ConsumerState<DuesListScreen> {
 
     if (confirmed == true) {
       int successCount = 0;
+      AutoCallResult? lastFailure;
       for (final item in pendingItems) {
-        bool success = false;
+        AutoCallResult? result;
         if (item is MonthlyDueModel) {
-          success = await AutoCallService.triggerAutoCall(
+          result = await AutoCallService.triggerAutoCall(
             clientName: item.displayName,
             phoneNumber: '${item.clientPhoneCc ?? '+91'}${item.clientPhone}',
             policyNumber: item.policyNumber,
@@ -439,7 +442,7 @@ class _DuesListScreenState extends ConsumerState<DuesListScreen> {
             dueId: item.id,
           );
         } else if (item is AggregatedDueModel) {
-          success = await AutoCallService.triggerAutoCall(
+          result = await AutoCallService.triggerAutoCall(
             clientName: item.displayName,
             phoneNumber: '${item.mobileNumberCc ?? '+91'}${item.mobileNumber}',
             policyNumber: item.policyNumber,
@@ -451,10 +454,24 @@ class _DuesListScreenState extends ConsumerState<DuesListScreen> {
           );
         }
 
-        if (success) successCount++;
+        if (result != null && result.success) {
+          successCount++;
+        } else if (result != null) {
+          lastFailure = result;
+          // Stop the batch if the plan blocks further calls.
+          if (result.code == 'upgrade_required' || result.code == 'limit_reached') break;
+        }
         await Future.delayed(const Duration(milliseconds: 500));
       }
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Successfully triggered $successCount AI calls!'), backgroundColor: AppColors.success));
+      ref.read(userProvider.notifier).refresh();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(lastFailure == null
+              ? 'Successfully triggered $successCount AI calls!'
+              : 'Triggered $successCount of ${pendingItems.length} AI calls. Last error: ${lastFailure.error}'),
+          backgroundColor: lastFailure == null ? AppColors.success : AppColors.warning,
+        ));
+      }
     }
   }
 
@@ -484,7 +501,7 @@ class _DuesListScreenState extends ConsumerState<DuesListScreen> {
 
     if (confirmed == true) {
       final cc = due.mobileNumberCc ?? '+91';
-      final success = await AutoCallService.triggerAutoCall(
+      final result = await AutoCallService.triggerAutoCall(
         clientName: due.displayName,
         phoneNumber: '$cc${due.mobileNumber}',
         policyNumber: due.policyNumber,
@@ -495,8 +512,12 @@ class _DuesListScreenState extends ConsumerState<DuesListScreen> {
         overdueMonths: due.unpaidMonthsCount,
       );
 
-      if (mounted && success) {
+      if (!mounted) return;
+      if (result.success) {
+        ref.read(userProvider.notifier).refresh();
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('AI Overdue Call initiated!'), backgroundColor: AppColors.success));
+      } else {
+        _showAutoCallError(result);
       }
     }
   }

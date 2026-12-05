@@ -11,6 +11,7 @@ import '../../services/modified_pdf_service.dart';
 import '../../utils/formatters.dart';
 import '../../components/common/status_badge.dart';
 import '../../components/common/empty_state.dart';
+import '../../components/common/processing_dialog.dart';
 import '../../models/user_model.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../utils/url_launcher_helper.dart';
@@ -95,41 +96,33 @@ class _DuePdfUploadTabState extends ConsumerState<DuePdfUploadTab> {
         throw Exception('Cannot read file data');
       }
 
-      // Upload
-      final upload = await _pdfService.uploadPdf(
-        platformFile: platformFile,
-        fileName: fileName,
-        dueMonth: dueMonth,
-        targetUserId: targetUserId,
-      );
+      if (!mounted) return;
 
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('PDF uploaded! Processing...'),
-            backgroundColor: AppColors.success,
-          ),
-        );
-        _loadUploads();
-      }
-
-      // Auto-process
-      setState(() {
-        _isUploading = false;
-        _processingId = upload.id;
-      });
-
+      // Upload + process inside an animated progress dialog.
       try {
-        final result = await _processingService.processPdf(
-          pdfBytes: bytes,
-          pdfUploadId: upload.id,
-          dueMonth: dueMonth,
-          targetUserId: targetUserId,
+        final result = await runWithProgress<Map<String, dynamic>>(
+          context,
+          'Processing Due PDF',
+          (p) async {
+            p.update(0.05, 'Uploading PDF…');
+            final upload = await _pdfService.uploadPdf(
+              platformFile: platformFile,
+              fileName: fileName,
+              dueMonth: dueMonth,
+              targetUserId: targetUserId,
+            );
+            p.update(0.25, 'Uploaded. Processing…');
+            return _processingService.processPdf(
+              pdfBytes: bytes,
+              pdfUploadId: upload.id,
+              dueMonth: dueMonth,
+              targetUserId: targetUserId,
+              onProgress: (frac, msg) => p.update(0.25 + frac * 0.75, msg),
+            );
+          },
         );
-        // ... rest of processing catch/finally logic
 
         if (mounted) {
-          ScaffoldMessenger.of(context).clearSnackBars();
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text('✅ Processed ${result['records']} dues!'),
@@ -148,8 +141,6 @@ class _DuePdfUploadTabState extends ConsumerState<DuePdfUploadTab> {
           );
           _loadUploads();
         }
-      } finally {
-        if (mounted) setState(() => _processingId = null);
       }
     } catch (e) {
       if (mounted) {
@@ -164,22 +155,30 @@ class _DuePdfUploadTabState extends ConsumerState<DuePdfUploadTab> {
     }
   }
 
-  /// Reprocess an existing uploaded PDF.
-  Future<void> _reprocess(PdfUploadModel upload) async {
-    if (upload.dueMonth == null) return;
+  /// Reprocess an existing uploaded PDF. Returns true on success.
+  Future<bool> _reprocess(PdfUploadModel upload) async {
+    if (upload.dueMonth == null) return false;
 
     setState(() => _processingId = upload.id);
 
     try {
-      // Download the PDF from storage
-      final bytes = await Supabase.instance.client.storage
-          .from(SupabaseConfig.pdfBucket)
-          .download('${Supabase.instance.client.auth.currentUser!.id}/${upload.fileName}');
-
-      final result = await _processingService.processPdf(
-        pdfBytes: bytes,
-        pdfUploadId: upload.id,
-        dueMonth: upload.dueMonth!,
+      final result = await runWithProgress<Map<String, dynamic>>(
+        context,
+        'Re-extracting Dues',
+        (p) async {
+          p.update(0.1, 'Downloading PDF…');
+          final bytes = await Supabase.instance.client.storage
+              .from(SupabaseConfig.pdfBucket)
+              .download('${upload.userId}/${upload.fileName}');
+          p.update(0.25, 'Processing…');
+          return _processingService.processPdf(
+            pdfBytes: bytes,
+            pdfUploadId: upload.id,
+            dueMonth: upload.dueMonth!,
+            targetUserId: upload.userId,
+            onProgress: (frac, msg) => p.update(0.25 + frac * 0.75, msg),
+          );
+        },
       );
 
       if (mounted) {
@@ -191,6 +190,7 @@ class _DuePdfUploadTabState extends ConsumerState<DuePdfUploadTab> {
         );
         _loadUploads();
       }
+      return true;
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -200,8 +200,85 @@ class _DuePdfUploadTabState extends ConsumerState<DuePdfUploadTab> {
           ),
         );
       }
+      return false;
     } finally {
       if (mounted) setState(() => _processingId = null);
+    }
+  }
+
+  /// Reprocess and then auto-generate modified PDF with address preference.
+  Future<void> _reprocessAndGenerate(PdfUploadModel upload, bool includeAddress) async {
+    final success = await _reprocess(upload);
+    if (success && upload.dueMonth != null && mounted) {
+      try {
+        final service = ModifiedPdfService(
+          Supabase.instance.client,
+          ownerUserId: upload.userId,
+        );
+        await service.shareModifiedPdf(
+          dueMonth: upload.dueMonth!,
+          pdfUploadId: upload.id,
+          includeAddress: includeAddress,
+        );
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Error generating PDF: $e'),
+              backgroundColor: AppColors.error,
+            ),
+          );
+        }
+      }
+    }
+  }
+
+  Future<void> _deleteUpload(PdfUploadModel upload) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Upload'),
+        content: Text(
+          'Delete "${upload.fileName}" and all associated extracted dues?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.error,
+            ),
+            child: const Text('Delete', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    try {
+      await _pdfService.deleteUpload(upload.id, upload.fileName);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Upload and associated dues deleted'),
+            backgroundColor: AppColors.success,
+          ),
+        );
+        _loadUploads();
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to delete: $e'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
     }
   }
 
@@ -365,9 +442,10 @@ class _DuePdfUploadTabState extends ConsumerState<DuePdfUploadTab> {
                       return _UploadCard(
                         upload: upload,
                         isProcessing: _processingId == upload.id,
-                        onProcess: (upload.status == 'uploaded' || upload.status == 'failed')
-                            ? () => _reprocess(upload)
-                            : null,
+                        onProcess: () => _reprocess(upload),
+                        onReprocessAndGenerate: (includeAddress) =>
+                            _reprocessAndGenerate(upload, includeAddress),
+                        onDelete: () => _deleteUpload(upload),
                       );
                     },
                   ),
@@ -380,11 +458,15 @@ class _UploadCard extends StatefulWidget {
   final PdfUploadModel upload;
   final bool isProcessing;
   final VoidCallback? onProcess;
+  final Future<void> Function(bool includeAddress)? onReprocessAndGenerate;
+  final VoidCallback? onDelete;
 
   const _UploadCard({
     required this.upload,
     this.isProcessing = false,
     this.onProcess,
+    this.onReprocessAndGenerate,
+    this.onDelete,
   });
 
   @override
@@ -394,6 +476,31 @@ class _UploadCard extends StatefulWidget {
 class _UploadCardState extends State<_UploadCard> {
   bool _isGenerating = false;
 
+  /// Ask the user whether to include the Address column in the generated PDF.
+  Future<bool?> _showAddressDialog() {
+    return showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Address Column'),
+        content: const Text(
+            'Do you need the Address column in the generated PDF?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('No'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.secondary,
+            ),
+            child: const Text('Yes'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _downloadModifiedPdf() async {
     if (widget.upload.dueMonth == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -402,20 +509,25 @@ class _UploadCardState extends State<_UploadCard> {
       return;
     }
 
+    // Ask about address column
+    final includeAddress = await _showAddressDialog();
+    if (includeAddress == null) return; // user dismissed dialog
+
     setState(() => _isGenerating = true);
 
     try {
-      final service = ModifiedPdfService(Supabase.instance.client);
-      final user = Supabase.instance.client.auth.currentUser;
-      final name = user?.userMetadata?['full_name'] ??
-          user?.email?.split('@').first ??
-          'Agent';
+      // Generate the list for the upload's OWNER (the agent), not the logged-in
+      // user — otherwise a manager gets an empty PDF. The service resolves the
+      // agent's name/code from the owner record.
+      final service = ModifiedPdfService(
+        Supabase.instance.client,
+        ownerUserId: widget.upload.userId,
+      );
 
       await service.shareModifiedPdf(
         dueMonth: widget.upload.dueMonth!,
-        agentName: name,
-        agentCode: '',
-        branchCode: '',
+        pdfUploadId: widget.upload.id,
+        includeAddress: includeAddress,
       );
     } catch (e) {
       if (mounted) {
@@ -501,6 +613,18 @@ class _UploadCardState extends State<_UploadCard> {
                       ),
                     ),
                     StatusBadge(status: upload.status),
+                    if (widget.onDelete != null)
+                      IconButton(
+                        icon: const Icon(
+                          Icons.delete_outline_rounded,
+                          color: AppColors.textTertiary,
+                          size: 20,
+                        ),
+                        tooltip: 'Delete upload',
+                        padding: const EdgeInsets.only(left: 8),
+                        constraints: const BoxConstraints(),
+                        onPressed: widget.onDelete,
+                      ),
                   ],
                 ),
 
@@ -544,7 +668,7 @@ class _UploadCardState extends State<_UploadCard> {
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
                           : const Icon(Icons.download_rounded, size: 18),
-                      label: Text(_isGenerating ? 'Generating...' : 'Download Modified PDF (with Phone Numbers)'),
+                      label: Text(_isGenerating ? 'Generating...' : 'Download Modified PDF'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.secondary,
                         side: const BorderSide(color: AppColors.secondary),
@@ -553,6 +677,40 @@ class _UploadCardState extends State<_UploadCard> {
                       ),
                     ),
                   ),
+                  // Re-extract: re-runs extraction to repair row ordering on older
+                  // uploads (backfills serial_number so the PDF matches the original).
+                  // After re-extraction, auto-generates and shares the modified PDF.
+                  if (widget.onReprocessAndGenerate != null) ...[
+                    const SizedBox(height: 6),
+                    SizedBox(
+                      width: double.infinity,
+                      child: TextButton.icon(
+                        onPressed: widget.isProcessing
+                            ? null
+                            : () async {
+                                final includeAddress =
+                                    await _showAddressDialog();
+                                if (includeAddress == null) return;
+                                await widget.onReprocessAndGenerate
+                                    ?.call(includeAddress);
+                              },
+                        icon: widget.isProcessing
+                            ? const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.refresh_rounded, size: 16),
+                        label: Text(widget.isProcessing
+                            ? 'Re-extracting...'
+                            : 'Re-extract (fix row order)'),
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppColors.textSecondary,
+                          textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ],
             ),

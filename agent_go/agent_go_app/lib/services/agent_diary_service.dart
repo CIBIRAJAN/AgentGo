@@ -25,6 +25,9 @@ class AgentDiaryService {
     required String name,
     String? phoneNumber,
     String? address,
+    String? note,
+    bool isPaid = false,
+    double? amountReceived,
     DateTime? date1,
     DateTime? date2,
     DateTime? date3,
@@ -34,6 +37,10 @@ class AgentDiaryService {
       'name': name,
       'phone_number': phoneNumber,
       'address': address,
+      'note': note,
+      'is_paid': isPaid,
+      'amount_received': amountReceived,
+      'paid_at': isPaid ? DateTime.now().toUtc().toIso8601String() : null,
       'appointment_date_1': date1?.toUtc().toIso8601String(),
       'appointment_date_2': date2?.toUtc().toIso8601String(),
       'appointment_date_3': date3?.toUtc().toIso8601String(),
@@ -49,6 +56,10 @@ class AgentDiaryService {
     required String name,
     String? phoneNumber,
     String? address,
+    String? note,
+    bool isPaid = false,
+    double? amountReceived,
+    DateTime? existingPaidAt,
     DateTime? date1,
     DateTime? date2,
     DateTime? date3,
@@ -57,6 +68,14 @@ class AgentDiaryService {
       'name': name,
       'phone_number': phoneNumber,
       'address': address,
+      'note': note,
+      'is_paid': isPaid,
+      'amount_received': amountReceived,
+      // Keep the original paid timestamp if it was already paid; stamp now when
+      // it just flipped to paid; clear it when unmarked.
+      'paid_at': isPaid
+          ? (existingPaidAt ?? DateTime.now()).toUtc().toIso8601String()
+          : null,
       'appointment_date_1': date1?.toUtc().toIso8601String(),
       'appointment_date_2': date2?.toUtc().toIso8601String(),
       'appointment_date_3': date3?.toUtc().toIso8601String(),
@@ -69,6 +88,22 @@ class AgentDiaryService {
     await _scheduleNotifications(entry);
 
     return entry;
+  }
+
+  /// One-tap payment toggle used from the diary list: marks who has given money
+  /// (with an optional amount) without opening the full edit form.
+  Future<AgentDiaryModel> setPaymentStatus({
+    required String id,
+    required bool isPaid,
+    double? amountReceived,
+  }) async {
+    final response = await _client.from('agent_diary').update({
+      'is_paid': isPaid,
+      'amount_received': isPaid ? amountReceived : null,
+      'paid_at': isPaid ? DateTime.now().toUtc().toIso8601String() : null,
+    }).eq('id', id).eq('user_id', _userId).select().single();
+
+    return AgentDiaryModel.fromJson(response);
   }
 
   Future<void> deleteDiary(String id) async {

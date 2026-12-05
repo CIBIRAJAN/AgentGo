@@ -124,18 +124,27 @@ class PdfService {
         .eq('user_id', _userId);
   }
 
-  /// Delete an upload and its storage file.
+  /// Delete an upload, its associated dues in monthly_dues, and its storage file.
   Future<void> deleteUpload(String uploadId, String fileName) async {
-    // Delete from storage
-    await _client.storage
-        .from(SupabaseConfig.pdfBucket)
-        .remove(['$_userId/$fileName']);
+    // 1. Delete associated extracted dues
+    try {
+      await _client
+          .from('monthly_dues')
+          .delete()
+          .eq('pdf_upload_id', uploadId);
+    } catch (_) {}
 
-    // Delete tracking record
+    // 2. Delete tracking record
     await _client
         .from('pdf_uploads')
         .delete()
-        .eq('id', uploadId)
-        .eq('user_id', _userId);
+        .eq('id', uploadId);
+
+    // 3. Delete from storage
+    try {
+      await _client.storage
+          .from(SupabaseConfig.pdfBucket)
+          .remove(['$_userId/$fileName']);
+    } catch (_) {}
   }
 }

@@ -1,13 +1,27 @@
-import 'dart:convert';
-import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-class AutoCallService {
-  // Use machine IP for mobile device access
-  static const String _n8nWebhookUrl = 'http://192.168.1.33:5678/webhook/f776e1ea-c12c-4fc2-b4b8-ef0d7201e649';
+/// Result of an auto-call attempt.
+class AutoCallResult {
+  final bool success;
+  final String? error;
 
-  /// Trigger an AI auto-call via n8n integration
-  static Future<bool> triggerAutoCall({
+  /// 'upgrade_required' or 'limit_reached' when the plan blocks the call.
+  final String? code;
+
+  const AutoCallResult({required this.success, this.error, this.code});
+}
+
+class AutoCallService {
+  /// Supabase Edge Function that places the call through ElevenLabs.
+  /// It checks the signed-in user, looks up the client's phone number in the
+  /// database, enforces plan limits, and writes call_logs + reminders.
+  static const String _functionName = 'trigger-auto-call';
+
+  /// Trigger an AI auto-call for a client.
+  ///
+  /// [phoneNumber] and [clientName] are kept for API compatibility, but the
+  /// server always uses the phone number stored on the client record.
+  static Future<AutoCallResult> triggerAutoCall({
     required String clientName,
     required String phoneNumber,
     required String policyNumber,
@@ -18,57 +32,50 @@ class AutoCallService {
     bool isOverdue = false,
     int overdueMonths = 0,
   }) async {
-    try {
-      final client = Supabase.instance.client;
-      final user = client.auth.currentUser;
-      final agentName = user?.userMetadata?['full_name'] ?? 'AgentGo Representative';
+    // The server resolves the client from the due or the policy number
+    // when the due is not linked to a client yet.
+    if (clientId == null && dueId == null && policyNumber.trim().isEmpty) {
+      return const AutoCallResult(
+        success: false,
+        error: 'This due is not linked to a client. Link it in the Clients tab first.',
+      );
+    }
 
-      // 1. Create a log entry first
-      String? logId;
-      try {
-        final logData = await client.from('call_logs').insert({
-          'user_id': user?.id,
+    try {
+      final response = await Supabase.instance.client.functions.invoke(
+        _functionName,
+        body: {
           'client_id': clientId,
           'due_id': dueId,
-          'phone_number': phoneNumber,
-          'policy_number': policyNumber,
-          'status': 'initiated',
-        }).select('id').single();
-        logId = logData['id'];
-      } catch (e) {
-        // Silently continue if logging fails
-      }
-
-      final response = await http.post(
-        Uri.parse(_n8nWebhookUrl),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'call_log_id': logId,
-          'agent_name': agentName,
           'client_name': clientName,
-          'phone_number': phoneNumber,
           'policy_number': policyNumber,
-          'amount_due': amountDue.toStringAsFixed(2),
-          'pending_due_month': dueMonth,
+          'amount_due': amountDue,
+          'due_month': dueMonth,
           'is_overdue': isOverdue,
           'overdue_months': overdueMonths,
-          'prompt_type': isOverdue ? 'overdue' : 'pending',
-        }),
+        },
       );
 
-      bool success = response.statusCode >= 200 && response.statusCode < 300;
-
-      // 2. Update log if request failed immediately
-      if (!success && logId != null) {
-        await client.from('call_logs').update({
-          'status': 'failed',
-          'error_reason': 'Webhook trigger failed (Status: ${response.statusCode})',
-        }).eq('id', logId);
+      final data = response.data;
+      if (data is Map && data['success'] == true) {
+        return const AutoCallResult(success: true);
       }
-
-      return success;
+      return AutoCallResult(
+        success: false,
+        error: data is Map ? data['error']?.toString() : 'Unknown error',
+        code: data is Map ? data['code']?.toString() : null,
+      );
+    } on FunctionException catch (e) {
+      final details = e.details;
+      return AutoCallResult(
+        success: false,
+        error: details is Map
+            ? (details['error']?.toString() ?? 'Call failed (${e.status})')
+            : 'Call failed (${e.status})',
+        code: details is Map ? details['code']?.toString() : null,
+      );
     } catch (e) {
-      return false;
+      return AutoCallResult(success: false, error: 'Could not reach the server: $e');
     }
   }
 }

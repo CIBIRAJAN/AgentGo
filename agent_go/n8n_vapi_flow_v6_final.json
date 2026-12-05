@@ -1,0 +1,81 @@
+{
+  "name": "ElevenLabs Outbound Call (AgentGo) - Tamil Final FIXED NO REPEAT",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "f776e1ea-c12c-4fc2-b4b8-ef0d7201e649",
+        "options": {}
+      },
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        250,
+        300
+      ],
+      "webhookId": "agentgo-elevenlabs-webhook"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.elevenlabs.io/v1/convai/twilio/outbound-call",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "xi-api-key",
+              "value": "REPLACE_WITH_N8N_CREDENTIAL"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "agent_id",
+              "value": "agent_8601k7kw31xaexj8j6eqs3kpmkj6"
+            },
+            {
+              "name": "agent_phone_number_id",
+              "value": "phnum_5601km5jwbj9e1es9r2zv5z5e7py"
+            },
+            {
+              "name": "to_number",
+              "value": "={{ $json.body.phone_number }}"
+            },
+            {
+              "name": "conversation_initiation_client_data",
+              "value": "={{ \n  { \n    \"dynamic_variables\": { \n      \"client_name\": $json.body.client_name, \n      \"agent_name\": $json.body.agent_name, \n      \"policy_number\": $json.body.policy_number.toString().replace(/(\\d{2})/g, '$1 '), \n      \"amount_due\": $json.body.amount_due, \n      \"pending_due_month\": $json.body.pending_due_month,\n      \"call_context\": $json.body.prompt_type == 'overdue' ? \n        ('வணக்கம் ' + $json.body.client_name + ', இது உங்கள் எல்ஐசி ஏஜெண்ட் ' + $json.body.agent_name + '-இன் Over due Remainder அழைப்பு. உங்களின் எல்ஐசி பாலிசி எண் ' + $json.body.policy_number.toString().replace(/(\\d{2})/g, '$1 ') + ', கடந்த ' + $json.body.overdue_months + ' மாதங்களாக செலுத்தப்படாமல் நிலுவையில் உள்ளது. உங்களின் மொத்த நிலுவைத் தொகை ரூபாய் ' + $json.body.amount_due + '. இதனை உடனடியாக செலுத்தவும், இல்லையெனில் உங்கள் பாலிசி Close ஆகி விடும. தகவல் அறிய உங்கள் எல்ஐசி ஏஜெண்டை அணுகவும். நன்றி.') : \n        ('வணக்கம் ' + $json.body.client_name + ', இது உங்கள் எல்ஐசி ஏஜெண்ட் ' + $json.body.agent_name + '-இன் LIC remainder அழைப்பு. உங்கள் எல்ஐசி பாலிசி எண் ' + $json.body.policy_number.toString().replace(/(\\d{2})/g, '$1 ') + ' உடைய, ' + $json.body.pending_due_month + ' மாதத்திற்கான தவணைத் தொகை ரூபாய் ' + $json.body.amount_due + ' இன்னும் செலுத்தப்படாமல் உள்ளது. தாங்கள் அந்தத் தொகையை சீக்கிரம் செலுத்தவும், இல்லையெனில் உங்களின் எல்ஐசி ஏஜெண்டை அணுகவும். நன்றி.')\n    } \n  } \n}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Trigger ElevenLabs Call",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        500,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Trigger ElevenLabs Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {}
+}

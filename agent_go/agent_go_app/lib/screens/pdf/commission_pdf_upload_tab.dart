@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/agent_provider.dart';
 import '../../models/user_model.dart';
 import '../../components/common/agent_switcher.dart';
+import '../../components/common/processing_dialog.dart';
 import '../../utils/url_launcher_helper.dart';
 
 /// Commission (salary PDF) upload & yearly income tracking.
@@ -74,6 +75,11 @@ class _CommissionPdfUploadTabState extends ConsumerState<CommissionPdfUploadTab>
       targetUserId = agent.id;
     }
 
+    // Ask for the commission month before the progress dialog appears.
+    final month = await _pickMonth();
+    if (month == null) return;
+    if (!mounted) return;
+
     setState(() => _isUploading = true);
 
     try {
@@ -83,50 +89,45 @@ class _CommissionPdfUploadTabState extends ConsumerState<CommissionPdfUploadTab>
       final storagePath =
           '$ownerId/commission/${DateTime.now().millisecondsSinceEpoch}_$fileName';
 
-      // Upload to Supabase storage
-      await Supabase.instance.client.storage
-          .from(SupabaseConfig.commissionBucket)
-          .upload(storagePath, file);
+      final resultData = await runWithProgress<Map<String, dynamic>>(
+        context,
+        'Processing Commission PDF',
+        (p) async {
+          p.update(0.05, 'Uploading PDF…');
+          await Supabase.instance.client.storage
+              .from(SupabaseConfig.commissionBucket)
+              .upload(storagePath, file);
+          final fileUrl = await Supabase.instance.client.storage
+              .from(SupabaseConfig.commissionBucket)
+              .createSignedUrl(storagePath, 315360000); // 10 years
 
-      final fileUrl = await Supabase.instance.client.storage
-          .from(SupabaseConfig.commissionBucket)
-          .createSignedUrl(storagePath, 315360000); // 10 years
+          p.update(0.2, 'Saving record…');
+          final inserted = await Supabase.instance.client
+              .from('commission_uploads')
+              .insert({
+                'user_id': ownerId,
+                'file_name': fileName,
+                'file_url': fileUrl,
+                'storage_path': storagePath,
+                'commission_month': month,
+                'status': 'processing',
+              })
+              .select()
+              .single();
 
-      if (!mounted) return;
-
-      // Ask for commission month
-      final month = await _pickMonth();
-      if (month == null) {
-        setState(() => _isUploading = false);
-        return;
-      }
-
-      // Create record
-      final inserted = await Supabase.instance.client
-          .from('commission_uploads')
-          .insert({
-            'user_id': ownerId,
-            'file_name': fileName,
-            'file_url': fileUrl,
-            'storage_path': storagePath,
-            'commission_month': month,
-            'status': 'processing',
-          })
-          .select()
-          .single();
-
-      // Process PDF to mark dues as paid
-      final pdfBytes = await file.readAsBytes();
-      final processingService = PdfProcessingService(Supabase.instance.client);
-      final resultData = await processingService.processCommissionPdf(
-        pdfBytes: pdfBytes,
-        commissionUploadId: inserted['id'] as String,
-        targetUserId: targetUserId,
+          final pdfBytes = await file.readAsBytes();
+          final processingService =
+              PdfProcessingService(Supabase.instance.client);
+          return processingService.processCommissionPdf(
+            pdfBytes: pdfBytes,
+            commissionUploadId: inserted['id'] as String,
+            targetUserId: targetUserId,
+            onProgress: (frac, msg) => p.update(0.2 + frac * 0.8, msg),
+          );
+        },
       );
 
       if (!mounted) return;
-      setState(() => _isUploading = false);
-
       _showProcessingSummary(resultData);
       _load();
     } catch (e) {
@@ -136,8 +137,9 @@ class _CommissionPdfUploadTabState extends ConsumerState<CommissionPdfUploadTab>
               content: Text('Error: $e'),
               backgroundColor: AppColors.error),
         );
-        setState(() => _isUploading = false);
       }
+    } finally {
+      if (mounted) setState(() => _isUploading = false);
     }
   }
 
@@ -256,8 +258,20 @@ class _CommissionPdfUploadTabState extends ConsumerState<CommissionPdfUploadTab>
   // Calculate totals
   double get _totalCommission =>
       _uploads.fold(0, (s, u) => s + ((u['total_commission'] as num?) ?? 0));
-  double get _totalNetPayable =>
-      _uploads.fold(0, (s, u) => s + ((u['net_payable'] as num?) ?? 0));
+
+  /// Commission grouped by month (YYYY-MM -> total commission), newest first.
+  List<MapEntry<String, double>> get _commissionByMonth {
+    final map = <String, double>{};
+    for (final u in _uploads) {
+      final month = (u['commission_month'] as String?) ?? '';
+      if (month.isEmpty) continue;
+      map[month] =
+          (map[month] ?? 0) + ((u['total_commission'] as num?)?.toDouble() ?? 0);
+    }
+    final entries = map.entries.toList()
+      ..sort((a, b) => b.key.compareTo(a.key));
+    return entries;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -288,54 +302,77 @@ class _CommissionPdfUploadTabState extends ConsumerState<CommissionPdfUploadTab>
           // Summary card
           if (_uploads.isNotEmpty)
             Container(
+              width: double.infinity,
               margin: const EdgeInsets.all(16),
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 gradient: AppColors.heroGradient,
                 borderRadius: BorderRadius.circular(16),
               ),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('Total Commission',
-                            style: TextStyle(
-                                color: Colors.white70, fontSize: 12)),
-                        const SizedBox(height: 4),
-                        Text(
-                          Formatters.currency(_totalCommission),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 22,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
+                  const Text('Total Commission Earned',
+                      style: TextStyle(color: Colors.white70, fontSize: 12)),
+                  const SizedBox(height: 4),
+                  Text(
+                    Formatters.currency(_totalCommission),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 26,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                  Container(width: 1, height: 40, color: Colors.white24),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('Net Payable',
-                            style: TextStyle(
-                                color: Colors.white70, fontSize: 12)),
-                        const SizedBox(height: 4),
-                        Text(
-                          Formatters.currency(_totalNetPayable),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 22,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${_commissionByMonth.length} month(s) · ${_uploads.length} statement(s)',
+                    style: const TextStyle(color: Colors.white70, fontSize: 11),
                   ),
+                ],
+              ),
+            ),
+
+          // Month-wise commission statistics
+          if (_commissionByMonth.isNotEmpty)
+            Container(
+              margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.bar_chart_rounded,
+                          size: 18, color: AppColors.secondary),
+                      const SizedBox(width: 6),
+                      Text('Month-wise Commission',
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleSmall
+                              ?.copyWith(fontWeight: FontWeight.w700)),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  ..._commissionByMonth.take(6).map((e) => Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 3),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(Formatters.dueMonth(e.key),
+                                style: const TextStyle(fontSize: 12)),
+                            Text(Formatters.currency(e.value),
+                                style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.success)),
+                          ],
+                        ),
+                      )),
                 ],
               ),
             ),
@@ -412,7 +449,6 @@ class _CommissionCard extends StatelessWidget {
     final month = upload['commission_month'] as String? ?? '';
     final total = (upload['total_commission'] as num?)?.toDouble() ?? 0;
     final premium = (upload['total_premium'] as num?)?.toDouble() ?? 0;
-    final net = (upload['net_payable'] as num?)?.toDouble() ?? 0;
     final fileName = upload['file_name'] as String? ?? 'Commission PDF';
     final status = upload['status'] as String? ?? 'uploaded';
     final batch = upload['batch'] as String? ?? '';
@@ -517,9 +553,7 @@ class _CommissionCard extends StatelessWidget {
               children: [
                 _Stat('Premium', Formatters.currency(premium)),
                 const SizedBox(width: 16),
-                _Stat('Commission', Formatters.currency(total)),
-                const SizedBox(width: 16),
-                _Stat('Net Pay', Formatters.currency(net), isBold: true),
+                _Stat('Commission', Formatters.currency(total), isBold: true),
               ],
             ),
           ],
