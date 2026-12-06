@@ -62,7 +62,7 @@ async function loadAppContent() {
       a.removeAttribute('aria-disabled');
     });
     labels.forEach((l) => (l.textContent = 'Download App'));
-    notes.forEach((n) => (n.textContent = 'Free for agents • Android APK'));
+    notes.forEach((n) => (n.textContent = 'Free for agents · Android APK'));
   } else {
     // Link not published yet — keep the button visible but inert.
     downloadLinks.forEach((a) => {
@@ -134,11 +134,14 @@ function initCardTilt() {
 
 function initReveal() {
   const targets = [
-    ...$$('.section-head'),
-    ...$$('.feature'),
+    ...$$('.head'),
+    ...$$('.card'),
     ...$$('.step'),
-    ...$$('.trust'),
-    ...$$('.download-card'),
+    ...$$('.spot-copy'),
+    ...$$('.call-card'),
+    ...$$('.plans'),
+    ...$$('.faq-list'),
+    ...$$('.cta-card'),
   ];
   targets.forEach((el) => el.classList.add('reveal'));
 
@@ -176,9 +179,62 @@ function setYear() {
   if (y) y.textContent = new Date().getFullYear();
 }
 
+/* ---------- Pricing (live from subscription_plans) ---------- */
+
+const esc = (t) =>
+  String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+async function loadPlans() {
+  const wrap = $('[data-plans]');
+  if (!wrap) return;
+  try {
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/subscription_plans?select=id,title,price,is_popular,features`,
+      { headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` } }
+    );
+    if (!res.ok) return; // keep the plans written in the HTML
+    const order = { base: 0, mid: 1, premium: 2 };
+    const plans = (await res.json()).sort((a, b) => (order[a.id] ?? 9) - (order[b.id] ?? 9));
+    if (!plans.length) return;
+    wrap.innerHTML = plans
+      .map((p) => {
+        const [amount, per] = String(p.price ?? '').split('/').map((x) => x.trim());
+        const name = String(p.title ?? '').replace(/\s*plan$/i, '');
+        const cta = p.id === 'base' ? 'Get started' : `Get ${name}`;
+        return `
+        <article class="plan${p.is_popular ? ' popular' : ''}">
+          ${p.is_popular ? '<span class="ribbon">Most popular</span>' : ''}
+          <h3>${esc(p.title ?? '')}</h3>
+          <div class="price">${esc(amount)}${per ? ` <small>/ ${esc(per)}</small>` : ''}</div>
+          <ul>${(p.features || []).map((f) => `<li>${esc(f)}</li>`).join('')}</ul>
+          <a href="#download" class="btn ${p.is_popular ? 'btn-primary' : 'btn-glass'}" data-download-link><span>${esc(cta)}</span></a>
+        </article>`;
+      })
+      .join('');
+  } catch (err) {
+    console.error('Failed to load plans', err);
+  }
+}
+
+/* ---------- Mobile menu ---------- */
+
+function initMenu() {
+  const nav = $('[data-nav]');
+  const toggle = $('[data-nav-toggle]');
+  if (!nav || !toggle) return;
+  const set = (open) => {
+    nav.classList.toggle('open', open);
+    toggle.setAttribute('aria-expanded', String(open));
+  };
+  toggle.addEventListener('click', () => set(!nav.classList.contains('open')));
+  $$('[data-nav-links] a').forEach((a) => a.addEventListener('click', () => set(false)));
+}
+
 /* ---------- Boot ---------- */
 
-loadAppContent();
+// Plans first, so the plan buttons also get the download link.
+loadPlans().finally(loadAppContent);
+initMenu();
 initSceneTilt();
 initCardTilt();
 initReveal();

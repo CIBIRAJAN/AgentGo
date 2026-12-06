@@ -1022,3 +1022,164 @@ body {
     height: 44px;
   }
 }
+
+/* ============================================================
+   v2 — modern refinement layer (overrides, loaded last)
+   A premium SaaS look: layered background, glass sidebar,
+   elevated stat cards, refined tables, buttons and badges.
+   ============================================================ */
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap');
+
+:root {
+  --surface-1: rgba(255, 255, 255, 0.72);
+  --surface-2: rgba(255, 255, 255, 0.55);
+  --ring: rgba(79, 70, 229, 0.16);
+  --glow: rgba(99, 102, 241, 0.35);
+  --card-radius: 22px;
+  --accent-grad: linear-gradient(135deg, #6366F1 0%, #8B5CF6 50%, #A855F7 100%);
+}
+.dark-mode {
+  --surface-1: rgba(30, 41, 59, 0.55);
+  --surface-2: rgba(30, 41, 59, 0.35);
+  --ring: rgba(139, 92, 246, 0.25);
+}
+
+/* ---- Layered, alive background ---- */
+body {
+  background-color: var(--bg-dark);
+  background-image:
+    radial-gradient(900px circle at 0% -10%, rgba(99, 102, 241, 0.14), transparent 45%),
+    radial-gradient(900px circle at 100% 0%, rgba(168, 85, 247, 0.12), transparent 45%),
+    radial-gradient(1200px circle at 50% 120%, rgba(59, 130, 246, 0.08), transparent 50%);
+  background-attachment: fixed;
+}
+.dark-mode body {
+  background-image:
+    radial-gradient(900px circle at 0% -10%, rgba(99, 102, 241, 0.22), transparent 45%),
+    radial-gradient(900px circle at 100% 0%, rgba(168, 85, 247, 0.18), transparent 45%),
+    radial-gradient(1200px circle at 50% 120%, rgba(30, 27, 75, 0.9), transparent 55%);
+}
+
+/* ---- Headings in a crisp display face ---- */
+.content header h1,
+.content header #page-title,
+.auth-card .logo h2,
+.sidebar .logo h2 {
+  font-family: 'Space Grotesk', 'Outfit', sans-serif;
+  letter-spacing: -0.5px;
+}
+.content header #page-title {
+  font-weight: 700;
+  background: var(--header-text-bg);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+}
+
+/* ---- Glass sidebar + solid active pill ---- */
+.sidebar {
+  background: var(--surface-1);
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  border-right: 1px solid var(--border-color);
+}
+.sidebar nav a {
+  position: relative;
+  display: flex; align-items: center; gap: 12px;
+  font-weight: 600; font-size: 15px;
+  border-radius: 14px;
+  letter-spacing: -0.1px;
+}
+.sidebar nav a::before {
+  content: ''; width: 7px; height: 7px; border-radius: 50%;
+  background: currentColor; opacity: 0.35; transition: all 0.2s ease; flex: none;
+}
+.sidebar nav a:hover { background: var(--ring); color: var(--text-main); }
+.sidebar nav a.active {
+  color: #fff;
+  background: var(--accent-grad);
+  border-left: none;
+  box-shadow: 0 10px 22px -6px var(--glow);
+}
+.sidebar nav a.active::before { opacity: 1; background: #fff; box-shadow: 0 0 10px rgba(255,255,255,0.8); }
+
+/* ---- Cards: softer glass, bigger radius ---- */
+.card, .stat-card, .auth-card {
+  border-radius: var(--card-radius);
+  backdrop-filter: blur(14px) saturate(130%);
+  -webkit-backdrop-filter: blur(14px) saturate(130%);
+}
+.card { background: var(--surface-1); }
+
+/* ---- Stat cards: accent bar + gradient number + glow hover ---- */
+.stat-card {
+  position: relative;
+  overflow: hidden;
+  background: var(--surface-1);
+  border: 1px solid var(--border-color);
+}
+.stat-card::before {
+  content: ''; position: absolute; inset: 0 0 auto 0; height: 4px;
+  background: var(--accent-grad); opacity: 0.9;
+}
+.stat-card::after {
+  content: ''; position: absolute; right: -40px; top: -40px;
+  width: 130px; height: 130px; border-radius: 50%;
+  background: radial-gradient(circle, var(--glow), transparent 70%);
+  opacity: 0; transition: opacity 0.4s ease; pointer-events: none;
+}
+.stat-card:hover { transform: translateY(-6px); box-shadow: 0 24px 48px -16px var(--glow); border-color: var(--ring); }
+.stat-card:hover::after { opacity: 0.5; }
+.stat-card h3 { font-size: 12px; letter-spacing: 1.2px; font-weight: 600; }
+.stat-value {
+  font-family: 'Space Grotesk', 'Outfit', sans-serif;
+  font-size: 36px; font-weight: 700; letter-spacing: -1px;
+  background: var(--accent-grad);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  text-shadow: none;
+}
+
+/* ---- Tables: cleaner, roomier, nicer hover ---- */
+.data-table th {
+  font-size: 11px; letter-spacing: 0.8px; font-weight: 600;
+  background: var(--table-header-bg);
+}
+.data-table td { font-size: 14.5px; }
+.data-table tbody tr { transition: background 0.15s ease; }
+.data-table tbody tr:hover td { background: var(--ring); }
+
+/* ---- Buttons ---- */
+.primary-btn {
+  background: var(--accent-grad);
+  border-radius: 14px;
+  box-shadow: 0 8px 20px -6px var(--glow);
+  letter-spacing: 0.1px;
+}
+.primary-btn:hover { box-shadow: 0 14px 30px -8px var(--glow); }
+.secondary-btn { border-radius: 12px; backdrop-filter: blur(8px); }
+.secondary-btn:hover { background: var(--ring); border-color: var(--ring); }
+.icon-btn { border-radius: 12px; }
+
+/* ---- Badges: pill variants ---- */
+.badge {
+  background: rgba(16, 185, 129, 0.14); color: var(--success);
+  border: 1px solid rgba(16, 185, 129, 0.28);
+  padding: 5px 12px; letter-spacing: 0.2px;
+}
+
+/* ---- Inputs: subtle focus ring ---- */
+.input-group input:focus,
+#agent-search-input:focus { box-shadow: 0 0 0 4px var(--ring); }
+
+/* ---- Info banner ---- */
+.info-banner {
+  background: var(--surface-2);
+  border: 1px solid var(--ring);
+  border-radius: 14px;
+  color: var(--text-main);
+}
+
+/* ---- Auth card entrance polish ---- */
+.auth-card { border-radius: 28px; }
+
+/* ---- Content rhythm ---- */
+.content { padding: 44px 48px; }
+@media (max-width: 1024px) { .content { padding: 24px 18px; } }

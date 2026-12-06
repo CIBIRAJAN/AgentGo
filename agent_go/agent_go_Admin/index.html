@@ -6,224 +6,392 @@
   <link rel="icon" type="image/png" href="/app-icon.png" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description"
-    content="AgentGo — the smart companion for LIC agents. Manage premium due lists, commissions, clients and festival greetings from your pocket." />
-  <meta name="theme-color" content="#0F172A" />
-  <title>AgentGo — The Smart Companion for LIC Agents</title>
+    content="AgentGo is the all-in-one app for LIC agents: premium due lists, AI voice reminder calls in Tamil, commissions, clients and festival greetings, on your phone." />
+  <meta name="theme-color" content="#0B0A1A" />
+  <meta property="og:title" content="AgentGo: the smart companion for LIC agents" />
+  <meta property="og:description"
+    content="Due lists, AI reminder calls in Tamil, commissions and greetings in one Android app." />
+  <meta property="og:image" content="/app-icon.png" />
+  <title>AgentGo: The Smart Companion for LIC Agents</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+Tamil:wght@500;600&display=swap"
+    rel="stylesheet">
   <link rel="stylesheet" href="/src/landing.css">
 </head>
 
 <body>
-  <!-- Animated 3D background -->
-  <div class="bg-canvas" aria-hidden="true">
-    <div class="orb orb-1"></div>
-    <div class="orb orb-2"></div>
-    <div class="orb orb-3"></div>
-    <div class="grid-floor"></div>
+  <div class="aurora" aria-hidden="true">
+    <span class="a1"></span><span class="a2"></span><span class="a3"></span>
   </div>
+  <div class="noise" aria-hidden="true"></div>
 
   <!-- Navbar -->
-  <header class="nav">
-    <a class="nav-brand" href="#top">
-      <img src="/app-icon.png" alt="AgentGo" class="nav-logo" />
-      <span>Agent<b>Go</b></span>
+  <header class="nav" data-nav>
+    <a class="brand" href="#top" aria-label="AgentGo home">
+      <img src="/app-icon.png" alt="" />
+      <span>AgentGo</span>
     </a>
-    <nav class="nav-links">
+    <nav class="nav-links" data-nav-links>
       <a href="#features">Features</a>
-      <a href="#how">How it works</a>
-      <a href="admin.html" class="nav-admin">Admin</a>
-      <a href="#download" class="btn btn-sm btn-primary" data-download-link>Get the app</a>
+      <a href="#ai-call">AI Calls</a>
+      <a href="#pricing">Pricing</a>
+      <a href="#faq">FAQ</a>
+      <a href="admin.html" class="nav-admin">Admin login</a>
     </nav>
+    <a href="#download" class="btn btn-primary btn-sm nav-cta" data-download-link>
+      <span data-download-label>Download App</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-label="Open menu" aria-expanded="false" data-nav-toggle>
+      <span></span><span></span>
+    </button>
   </header>
 
   <main id="top">
     <!-- Hero -->
     <section class="hero">
       <div class="hero-copy">
-        <span class="eyebrow"><span class="dot"></span> Built for LIC agents</span>
-        <h1>Run your entire<br><span class="grad-text">insurance agency</span><br>from your pocket.</h1>
+        <span class="badge"><span class="badge-new">NEW</span> AI reminder calls in Tamil</span>
+        <h1>The LIC agent's<br><span class="grad">smartest assistant.</span></h1>
         <p class="lede">
-          AgentGo turns your LIC premium due lists, commissions, clients and
-          festival greetings into one effortless app — so you spend less time on
-          paperwork and more time closing.
+          Upload your due list, and AgentGo finds the clients, calls them with an AI voice in Tamil,
+          sends the WhatsApp reminders and tracks your commission. Less chasing, more closing.
         </p>
         <div class="hero-cta">
           <a href="#download" class="btn btn-primary btn-lg" data-download-link>
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"
-              stroke-linecap="round" stroke-linejoin="round">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+              <path
+                d="M17.6 9.48l1.84-3.18a.38.38 0 0 0-.66-.38l-1.86 3.22a11.4 11.4 0 0 0-9.84 0L5.22 5.92a.38.38 0 0 0-.66.38L6.4 9.48A10.8 10.8 0 0 0 1 18h22a10.8 10.8 0 0 0-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z" />
+            </svg>
+            <span data-download-label>Download App</span>
+          </a>
+          <a href="#" class="btn btn-glass btn-lg" data-demo-link hidden>
+            <span class="play"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
+                <path d="M8 5v14l11-7z" />
+              </svg></span>
+            Watch demo
+          </a>
+        </div>
+        <ul class="hero-points">
+          <li><i></i>Free plan available</li>
+          <li><i></i>Android APK</li>
+          <li><i></i>Tamil &amp; English</li>
+        </ul>
+      </div>
+
+      <!-- Phone mockup -->
+      <div class="hero-visual" data-tilt-scene>
+        <div class="ring r1"></div>
+        <div class="ring r2"></div>
+        <div class="phone">
+          <div class="phone-island"></div>
+          <div class="screen">
+            <div class="s-top">
+              <div>
+                <small>Good morning</small>
+                <b>Visvanathan</b>
+              </div>
+              <img src="/app-icon.png" alt="" />
+            </div>
+            <div class="s-hero-card">
+              <small>Pending dues · December</small>
+              <strong>&#8377;4,82,300</strong>
+              <div class="s-bar"><span style="width:64%"></span></div>
+              <div class="s-hero-meta"><span>82 of 128 collected</span><span>64%</span></div>
+            </div>
+            <div class="s-grid">
+              <div class="s-tile"><span class="t-ico">&#128222;</span><b>12</b><small>AI calls today</small></div>
+              <div class="s-tile"><span class="t-ico">&#128176;</span><b>&#8377;38k</b><small>Commission</small></div>
+            </div>
+            <div class="s-title">Follow-ups</div>
+            <div class="s-row"><span class="av v1">R</span>
+              <div><b>Ramesh K.</b><small>&#8377;1,500 · Dec 2026</small></div><span class="tag call">AI Call</span>
+            </div>
+            <div class="s-row"><span class="av v2">L</span>
+              <div><b>Lakshmi D.</b><small>Birthday today &#127874;</small></div><span class="tag wa">WhatsApp</span>
+            </div>
+            <div class="s-row"><span class="av v3">S</span>
+              <div><b>Suresh B.</b><small>&#8377;2,240 · Paid</small></div><span class="tag ok">Paid</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="float f1">
+          <span class="f-ico wave"><i></i><i></i><i></i><i></i></span>
+          <div><b>AI call in progress</b><small>வணக்கம் Ramesh…</small></div>
+        </div>
+        <div class="float f2">
+          <span class="f-ico">&#9989;</span>
+          <div><b>Commission matched</b><small>14 dues marked paid</small></div>
+        </div>
+        <div class="float f3">
+          <span class="f-ico">&#127881;</span>
+          <div><b>3 birthdays today</b><small>Wishes sent</small></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Marquee -->
+    <div class="marquee" aria-hidden="true">
+      <div class="marquee-track">
+        <span>Premium Due Lists</span><span>AI Voice Calls</span><span>Commission Tracking</span>
+        <span>WhatsApp Reminders</span><span>Birthday Wishes</span><span>Festival Greetings</span>
+        <span>Daily Diary</span><span>Business Analytics</span><span>Supervisor Linking</span>
+        <span>Premium Due Lists</span><span>AI Voice Calls</span><span>Commission Tracking</span>
+        <span>WhatsApp Reminders</span><span>Birthday Wishes</span><span>Festival Greetings</span>
+        <span>Daily Diary</span><span>Business Analytics</span><span>Supervisor Linking</span>
+      </div>
+    </div>
+
+    <!-- Bento features -->
+    <section class="section" id="features">
+      <div class="head">
+        <span class="kicker">Features</span>
+        <h2>Everything your agency needs,<br><span class="grad">in one app.</span></h2>
+        <p>Built around the LIC workflow you already follow every month.</p>
+      </div>
+
+      <div class="bento" data-tilt-cards>
+        <article class="card c-wide c-due">
+          <div class="c-copy">
+            <span class="c-ico">&#128196;</span>
+            <h3>Premium due lists in one tap</h3>
+            <p>Upload the LIC due-list PDF. AgentGo reads it, adds each client's phone number and gives you a clean
+              list to call, share or print.</p>
+          </div>
+          <div class="c-art due-art">
+            <div class="pdf"><span></span><span></span><span></span><span></span></div>
+            <div class="arrow">&#8594;</div>
+            <div class="list">
+              <div><i class="d1"></i>Ramesh · 98xxx</div>
+              <div><i class="d2"></i>Lakshmi · 94xxx</div>
+              <div><i class="d3"></i>Suresh · 90xxx</div>
+            </div>
+          </div>
+        </article>
+
+        <article class="card c-tall c-ai">
+          <span class="c-ico">&#128222;</span>
+          <h3>AI reminder calls</h3>
+          <p>A natural Tamil voice calls the client with their policy number, month and amount, then hangs up.</p>
+          <div class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        </article>
+
+        <article class="card c-comm">
+          <span class="c-ico">&#128176;</span>
+          <h3>Commission tracking</h3>
+          <p>Drop in your commission statement. Matching dues are marked paid and your earnings are totalled.</p>
+        </article>
+
+        <article class="card c-wa">
+          <span class="c-ico">&#128172;</span>
+          <h3>WhatsApp &amp; email reminders</h3>
+          <p>Send due reminders on WhatsApp or email with the right amount and month filled in.</p>
+        </article>
+
+        <article class="card c-cel">
+          <span class="c-ico">&#127881;</span>
+          <h3>Birthdays &amp; festivals</h3>
+          <p>Personal wishes for birthdays and festival greetings with ready-made images.</p>
+        </article>
+
+        <article class="card c-wide c-insight">
+          <div class="c-copy">
+            <span class="c-ico">&#128202;</span>
+            <h3>Diary, analytics &amp; your whole client book</h3>
+            <p>Every client, policy and contact in one searchable place. Plan your day in the diary and see how your
+              business is growing month by month.</p>
+          </div>
+          <div class="c-art chart-art" aria-hidden="true">
+            <i style="--h:38%"></i><i style="--h:52%"></i><i style="--h:44%"></i><i style="--h:66%"></i><i
+              style="--h:58%"></i><i style="--h:80%"></i><i style="--h:92%"></i>
+          </div>
+        </article>
+
+        <article class="card c-team">
+          <span class="c-ico">&#129309;</span>
+          <h3>Supervisor linking</h3>
+          <p>Link agents to a supervisor, who can see and act on their team's dues and clients.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- AI call spotlight -->
+    <section class="section spotlight" id="ai-call">
+      <div class="spot-copy">
+        <span class="kicker">AI Auto Call</span>
+        <h2>Your reminder calls,<br><span class="grad">done for you.</span></h2>
+        <p>Tap <b>Auto Call</b> on any due. AgentGo calls the client from an Indian number and speaks a short,
+          polite reminder in Tamil with their exact details. No waiting on hold, no awkward follow-ups.</p>
+        <ul class="checks">
+          <li>Client name, policy number, month and amount filled in automatically</li>
+          <li>One-way message: it speaks, then ends the call</li>
+          <li>Every call is logged against the due</li>
+          <li>10 free calls a month on Pro, unlimited on Elite</li>
+        </ul>
+      </div>
+      <div class="call-card" data-tilt-scene>
+        <div class="call-head">
+          <span class="call-av">R</span>
+          <div><b>Ramesh Kumar</b><small>+91 98xxx xxx21 · Calling…</small></div>
+          <span class="live"><i></i>LIVE</span>
+        </div>
+        <div class="call-wave" aria-hidden="true">
+          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+          <i></i><i></i><i></i><i></i><i></i><i></i>
+        </div>
+        <p class="call-script" lang="ta">
+          &ldquo;வணக்கம் Ramesh, இது உங்கள் எல்ஐசி ஏஜெண்ட் Visvanathan-இன் எல்ஐசி ரிமைண்டர் அழைப்பு. உங்கள் பாலிசி எண்
+          87 24 51 90. டிசம்பர் 2026 மாதத்திற்கான தவணைத் தொகை ரூபாய் 1500 இன்னும் கட்டப்படவில்லை. நன்றி.&rdquo;
+        </p>
+        <div class="call-foot">
+          <span>Tamil voice</span><span>0:18</span><span>Logged &#10003;</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- How it works -->
+    <section class="section" id="how">
+      <div class="head">
+        <span class="kicker">How it works</span>
+        <h2>Set up in minutes.</h2>
+      </div>
+      <ol class="steps">
+        <li class="step">
+          <span class="num">01</span>
+          <h3>Install &amp; sign in</h3>
+          <p>Download the APK, create your account and pick a plan. The Base plan is free.</p>
+        </li>
+        <li class="step">
+          <span class="num">02</span>
+          <h3>Add clients &amp; upload PDFs</h3>
+          <p>Add your clients, then upload the monthly due list and commission statement.</p>
+        </li>
+        <li class="step">
+          <span class="num">03</span>
+          <h3>Let AgentGo follow up</h3>
+          <p>Call, WhatsApp or AI-call pending clients and watch the dues turn green.</p>
+        </li>
+      </ol>
+    </section>
+
+    <!-- Pricing -->
+    <section class="section" id="pricing">
+      <div class="head">
+        <span class="kicker">Pricing</span>
+        <h2>Simple plans that <span class="grad">grow with you.</span></h2>
+        <p>Start free. Upgrade inside the app whenever you're ready.</p>
+      </div>
+      <div class="plans" data-plans>
+        <article class="plan">
+          <h3>Base Plan</h3>
+          <div class="price">Free</div>
+          <ul>
+            <li>Add &amp; Manage Clients</li>
+            <li>Upload PDF Due List &amp; View Pending Members</li>
+            <li>Manual Call Option Only</li>
+          </ul>
+          <a href="#download" class="btn btn-glass" data-download-link><span>Get started</span></a>
+        </article>
+        <article class="plan popular">
+          <span class="ribbon">Most popular</span>
+          <h3>Pro Plan</h3>
+          <div class="price">&#8377;999 <small>/ mo</small></div>
+          <ul>
+            <li>Access to ALL App Features</li>
+            <li>Daily Diary, Analysis &amp; Commission Tracking</li>
+            <li>Automated Email &amp; WhatsApp Reminders</li>
+            <li>10 Free AI Voice Calls Per Month</li>
+          </ul>
+          <a href="#download" class="btn btn-primary" data-download-link><span>Get Pro</span></a>
+        </article>
+        <article class="plan">
+          <h3>Elite Plan</h3>
+          <div class="price">&#8377;1999 <small>/ mo</small></div>
+          <ul>
+            <li>Everything in Pro Plan</li>
+            <li>Unlimited AI Voice Calls</li>
+            <li>Points-based Digital Premium Wallet</li>
+            <li>Priority Support</li>
+          </ul>
+          <a href="#download" class="btn btn-glass" data-download-link><span>Get Elite</span></a>
+        </article>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="section faq" id="faq">
+      <div class="head">
+        <span class="kicker">FAQ</span>
+        <h2>Questions, answered.</h2>
+      </div>
+      <div class="faq-list">
+        <details>
+          <summary>Is AgentGo an official LIC app?</summary>
+          <p>No. AgentGo is an independent tool made for LIC agents to manage their own clients and dues. It is not
+            affiliated with or endorsed by LIC of India.</p>
+        </details>
+        <details>
+          <summary>How do I install the APK?</summary>
+          <p>Tap Download App on your Android phone, open the downloaded file and allow "Install unknown apps" if
+            Android asks. Then sign in and choose a plan.</p>
+        </details>
+        <details>
+          <summary>What does the AI call say to my client?</summary>
+          <p>A short, polite reminder in Tamil with the client's name, your name, the policy number, the pending month
+            and the amount. It speaks the message and then ends the call.</p>
+        </details>
+        <details>
+          <summary>Is my client data safe?</summary>
+          <p>Your data is stored in a secured cloud database, and each agent can only see their own clients. A
+            supervisor sees only the agents linked to them.</p>
+        </details>
+        <details>
+          <summary>Can I use it on iPhone?</summary>
+          <p>The app is available for Android today as an APK.</p>
+        </details>
+      </div>
+    </section>
+
+    <!-- Download CTA -->
+    <section class="section cta" id="download">
+      <div class="cta-card">
+        <div class="cta-glow"></div>
+        <img src="/app-icon.png" alt="AgentGo" class="cta-icon" />
+        <h2>Ready to run your agency<br>from your pocket?</h2>
+        <p>Download AgentGo for Android and start with the free plan today.</p>
+        <div class="cta-actions">
+          <a href="#download" class="btn btn-light btn-lg" data-download-link>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
               <polyline points="7 10 12 15 17 10" />
               <line x1="12" y1="15" x2="12" y2="3" />
             </svg>
             <span data-download-label>Download App</span>
           </a>
-          <a href="#" class="btn btn-ghost btn-lg" data-demo-link hidden>
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
-              <path d="M8 5v14l11-7z" />
-            </svg>
-            Watch demo
-          </a>
         </div>
-        <p class="hero-note" data-download-note>Free for agents • Android APK</p>
-      </div>
-
-      <!-- 3D phone mockup -->
-      <div class="hero-visual" data-tilt-scene>
-        <div class="phone" data-tilt-layer="14">
-          <div class="phone-notch"></div>
-          <div class="phone-screen">
-            <div class="app-topbar">
-              <img src="/app-icon.png" alt="" />
-              <div class="app-topbar-text">
-                <b>AgentGo</b>
-                <small>Good morning, Baskaran</small>
-              </div>
-            </div>
-            <div class="app-stats">
-              <div class="stat-card">
-                <small>Due this month</small>
-                <strong>&#8377;4,82,300</strong>
-                <span class="pill up">128 policies</span>
-              </div>
-              <div class="stat-card">
-                <small>Est. commission</small>
-                <strong>&#8377;38,120</strong>
-                <span class="pill up">+12%</span>
-              </div>
-            </div>
-            <div class="app-list-title">Today's follow-ups</div>
-            <div class="app-row"><span class="avatar a1">R</span>
-              <div><b>Ramesh Kumar</b><small>Policy 872&#8230; &#8226; Due 12 Jul</small></div><span class="chip">Call</span>
-            </div>
-            <div class="app-row"><span class="avatar a2">S</span>
-              <div><b>Suresh Babu</b><small>Policy 945&#8230; &#8226; Birthday &#127874;</small></div><span class="chip green">WhatsApp</span>
-            </div>
-            <div class="app-row"><span class="avatar a3">L</span>
-              <div><b>Lakshmi Devi</b><small>Policy 736&#8230; &#8226; Due 15 Jul</small></div><span class="chip">Call</span>
-            </div>
-            <div class="app-fab">+</div>
-          </div>
-        </div>
-
-        <!-- floating chips -->
-        <div class="float-chip fc-1" data-tilt-layer="40">
-          <span class="fc-ico">&#128196;</span> Due list PDF ready
-        </div>
-        <div class="float-chip fc-2" data-tilt-layer="60">
-          <span class="fc-ico">&#127881;</span> 3 birthdays today
-        </div>
-        <div class="float-chip fc-3" data-tilt-layer="30">
-          <span class="fc-ico">&#128181;</span> Commission matched
-        </div>
-      </div>
-    </section>
-
-    <!-- Trust strip -->
-    <section class="trust">
-      <div><strong>10k+</strong><span>Policies tracked</span></div>
-      <div><strong>1-tap</strong><span>Due list to PDF</span></div>
-      <div><strong>0&#8377;</strong><span>Paperwork cost</span></div>
-      <div><strong>24/7</strong><span>On your phone</span></div>
-    </section>
-
-    <!-- Features -->
-    <section class="features" id="features">
-      <div class="section-head">
-        <span class="eyebrow"><span class="dot"></span> Everything in one app</span>
-        <h2>Made for the way agents<br>actually work.</h2>
-      </div>
-      <div class="feature-grid" data-tilt-cards>
-        <article class="feature">
-          <div class="f-ico">&#128196;</div>
-          <h3>Premium Due Lists</h3>
-          <p>Upload your LIC due-list PDF and get a clean, print-ready list with your clients' phone numbers auto-added.</p>
-        </article>
-        <article class="feature">
-          <div class="f-ico">&#128181;</div>
-          <h3>Commission Tracking</h3>
-          <p>Drop your commission statement and AgentGo instantly marks matching dues as paid and totals your earnings.</p>
-        </article>
-        <article class="feature">
-          <div class="f-ico">&#128101;</div>
-          <h3>Client Management</h3>
-          <p>Every policyholder, policy number and contact in one searchable place — synced across your devices.</p>
-        </article>
-        <article class="feature">
-          <div class="f-ico">&#127881;</div>
-          <h3>Festival &amp; Birthday Greetings</h3>
-          <p>Send personalised WhatsApp wishes for birthdays and festivals automatically, and stay top-of-mind.</p>
-        </article>
-        <article class="feature">
-          <div class="f-ico">&#128279;</div>
-          <h3>Auto-Match Dues</h3>
-          <p>Dues from your PDF are matched to the right client automatically by policy number — no manual sorting.</p>
-        </article>
-        <article class="feature">
-          <div class="f-ico">&#128202;</div>
-          <h3>Admin Dashboard</h3>
-          <p>Managers get a live web dashboard for agents, revenue, subscriptions and celebrations at a glance.</p>
-        </article>
-      </div>
-    </section>
-
-    <!-- How it works -->
-    <section class="how" id="how">
-      <div class="section-head">
-        <span class="eyebrow"><span class="dot"></span> Up and running in minutes</span>
-        <h2>Three steps to a<br>paperless agency.</h2>
-      </div>
-      <div class="steps">
-        <div class="step">
-          <span class="step-no">1</span>
-          <h3>Install the app</h3>
-          <p>Download the AgentGo APK and sign in — no complicated setup, works right on your phone.</p>
-        </div>
-        <div class="step-line"></div>
-        <div class="step">
-          <span class="step-no">2</span>
-          <h3>Upload your PDFs</h3>
-          <p>Add your LIC due list and commission statements. AgentGo reads them instantly, on-device.</p>
-        </div>
-        <div class="step-line"></div>
-        <div class="step">
-          <span class="step-no">3</span>
-          <h3>Work smarter</h3>
-          <p>Get phone-numbered due lists, tracked commissions and automatic greetings — every single month.</p>
-        </div>
-      </div>
-    </section>
-
-    <!-- Download CTA -->
-    <section class="download" id="download">
-      <div class="download-card" data-tilt-scene>
-        <div class="download-glow"></div>
-        <img src="/app-icon.png" alt="AgentGo" class="download-icon" data-tilt-layer="30" />
-        <h2>Ready to go paperless?</h2>
-        <p>Get AgentGo on your Android phone and run your whole LIC practice from one app.</p>
-        <a href="#download" class="btn btn-primary btn-lg" data-download-link>
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"
-            stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-            <polyline points="7 10 12 15 17 10" />
-            <line x1="12" y1="15" x2="12" y2="3" />
-          </svg>
-          <span data-download-label>Download App</span>
-        </a>
-        <p class="hero-note" data-download-note>Free for agents • Android APK</p>
+        <p class="cta-note" data-download-note>Free for agents · Android APK</p>
       </div>
     </section>
   </main>
 
   <footer class="footer">
-    <div class="footer-brand">
-      <img src="/app-icon.png" alt="AgentGo" />
-      <span>Agent<b>Go</b></span>
+    <div class="foot-top">
+      <a class="brand" href="#top"><img src="/app-icon.png" alt="" /><span>AgentGo</span></a>
+      <div class="foot-links">
+        <a href="#features">Features</a>
+        <a href="#ai-call">AI Calls</a>
+        <a href="#pricing">Pricing</a>
+        <a href="#faq">FAQ</a>
+        <a href="admin.html">Admin dashboard</a>
+      </div>
     </div>
-    <div class="footer-links">
-      <a href="#features">Features</a>
-      <a href="#how">How it works</a>
-      <a href="admin.html">Admin dashboard</a>
+    <div class="foot-bottom">
+      <small>&copy; <span data-year>2026</span> AgentGo. Built for insurance agents in India.</small>
+      <small>AgentGo is not affiliated with LIC of India.</small>
     </div>
-    <small>&copy; <span data-year>2026</span> AgentGo. Built for insurance agents.</small>
   </footer>
 
   <script type="module" src="/src/landing.js"></script>

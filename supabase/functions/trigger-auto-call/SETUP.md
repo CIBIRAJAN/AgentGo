@@ -44,11 +44,23 @@ ElevenLabs agent to use: **AgentGo Premium Reminder (Tamil)** –
 | Secret | Value |
 | --- | --- |
 | `ELEVENLABS_API_KEY` | ElevenLabs API key of the **same** workspace as the agent |
-| `ELEVENLABS_AGENT_ID` | `agent_3801m83cq3wefp6t1mpcq09xmmcs` |
-| `ELEVENLABS_PHONE_NUMBER_ID` | the `phnum_...` id from above |
+| `ELEVENLABS_AGENT_ID_OVERRIDE` (optional) | replaces the default agent `agent_3801m83cq3wefp6t1mpcq09xmmcs` |
+| `ELEVENLABS_PHONE_NUMBER_ID_OVERRIDE` (optional) | replaces the default number `phnum_2801m93mazedewz9fg377dxs2wqj` (Vobiz +91 80 6426 4631) |
 | `ELEVENLABS_API_BASE` (optional) | `https://api.in.residency.elevenlabs.io` only if your ElevenLabs workspace is on India residency |
 
-No redeploy is needed after changing secrets.
+The agent and number ids are set as defaults in `index.ts`, so only the API key
+is required. No redeploy is needed after changing secrets.
+
+## What the call says (one-way)
+
+The agent speaks the message once and hangs up. It does not wait for a reply,
+and the client cannot interrupt it:
+
+> வணக்கம் {client}, இது உங்கள் எல்ஐசி ஏஜெண்ட் {agent}-இன் எல்ஐசி ரிமைண்டர் அழைப்பு.
+> உங்கள் பாலிசி எண் {policy}. {month} மாதத்திற்கான தவணைத் தொகை ரூபாய் {amount}
+> இன்னும் கட்டப்படவில்லை. நன்றி.
+
+The text comes from `buildCallContext` in `index.ts`.
 
 ## Test
 

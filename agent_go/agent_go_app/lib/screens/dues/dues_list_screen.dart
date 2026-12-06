@@ -6,6 +6,7 @@ import '../../models/aggregated_due_model.dart';
 import '../../services/due_service.dart';
 import '../../services/reminder_service.dart';
 import '../../services/auto_call_service.dart';
+import '../../services/call_schedule_service.dart';
 import '../../components/dues/due_card.dart';
 import '../../components/dues/aggregated_due_card.dart';
 import '../../components/dues/due_detail_sheet.dart';
@@ -230,7 +231,7 @@ class _DuesListScreenState extends ConsumerState<DuesListScreen> {
   }
 
   // ── WhatsApp client ──
-  void _whatsAppClient(MonthlyDueModel due) {
+  Future<void> _whatsAppClient(MonthlyDueModel due) async {
     if (ref.read(userProvider.notifier).isBasePlan) {
       UpgradeDialog.show(
         context: context,
@@ -243,11 +244,12 @@ class _DuesListScreenState extends ConsumerState<DuesListScreen> {
     final phone = due.clientPhone ?? '';
     final cc = due.clientPhoneCc ?? '+91';
     if (phone.isNotEmpty) {
-      final message = UrlLauncherHelper.premiumReminderMessage(
+      final message = await UrlLauncherHelper.premiumReminderMessageDynamic(
         clientName: due.displayName,
         policyNumber: due.policyNumber,
         amount: Formatters.currency(due.totalPremium),
         dueMonth: Formatters.dueMonth(due.dueMonth),
+        agentName: ref.read(userProvider).value?.name,
       );
 
       UrlLauncherHelper.openWhatsApp(
@@ -414,6 +416,11 @@ class _DuesListScreenState extends ConsumerState<DuesListScreen> {
       return;
     }
 
+    if (ref.read(userProvider.notifier).isBasePlan) {
+      UpgradeDialog.show(context: context, title: 'Premium Feature', message: 'AI Voice calling is disabled on the Base plan.');
+      return;
+    }
+
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -426,7 +433,16 @@ class _DuesListScreenState extends ConsumerState<DuesListScreen> {
       ),
     );
 
-    if (confirmed == true) {
+    if (confirmed != true) return;
+
+    // A month's pending dues are queued on the server: calls continue even
+    // if the app is closed, and unanswered ones are retried automatically.
+    if (_selectedMonth != null && pendingItems.every((d) => d is MonthlyDueModel)) {
+      await _queueOnServer(pendingItems.cast<MonthlyDueModel>(), null);
+      return;
+    }
+
+    {
       int successCount = 0;
       AutoCallResult? lastFailure;
       for (final item in pendingItems) {
@@ -473,6 +489,134 @@ class _DuesListScreenState extends ConsumerState<DuesListScreen> {
         ));
       }
     }
+  }
+
+  // ── Server queue: bulk now or scheduled later ──
+  Future<void> _queueOnServer(List<MonthlyDueModel> items, DateTime? runAt) async {
+    final month = _selectedMonth;
+    if (month == null) return;
+    final owners = items.map((d) => d.userId).toSet().toList();
+    try {
+      await CallScheduleService(Supabase.instance.client)
+          .schedule(userIds: owners, dueMonth: month, runAt: runAt);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(runAt == null
+            ? '${items.length} AI calls queued. They start within 2 minutes and continue even if you close the app.'
+            : 'AI calls scheduled for ${Formatters.dateTime(runAt)}.'),
+        backgroundColor: AppColors.success,
+      ));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not queue calls: $e'), backgroundColor: AppColors.error));
+    }
+  }
+
+  Future<void> _scheduleCalls() async {
+    if (ref.read(userProvider.notifier).isBasePlan) {
+      UpgradeDialog.show(context: context, title: 'Premium Feature', message: 'AI Voice calling is disabled on the Base plan.');
+      return;
+    }
+    final items = _filteredDues.whereType<MonthlyDueModel>().where((d) => !d.isPaid).toList();
+    if (_selectedMonth == null || items.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Pick a month with pending dues to schedule calls.'), backgroundColor: AppColors.warning));
+      return;
+    }
+    final now = DateTime.now();
+    final date = await showDatePicker(
+      context: context,
+      initialDate: now,
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 60)),
+      helpText: 'Call date',
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: const TimeOfDay(hour: 10, minute: 0),
+      helpText: 'Call time',
+    );
+    if (time == null) return;
+    final runAt = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    if (runAt.isBefore(DateTime.now())) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Pick a time in the future.'), backgroundColor: AppColors.warning));
+      }
+      return;
+    }
+    await _queueOnServer(items, runAt);
+  }
+
+  Future<void> _showSchedules() async {
+    final ids = ref.read(agentProvider).targetUserIds;
+    final service = CallScheduleService(Supabase.instance.client);
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => FutureBuilder(
+          future: Future.wait([service.list(ids), service.queuedCount(ids)]),
+          builder: (ctx, snap) {
+            if (!snap.hasData) {
+              return const SizedBox(height: 240, child: Center(child: CircularProgressIndicator()));
+            }
+            final rows = snap.data![0] as List<Map<String, dynamic>>;
+            final queued = snap.data![1] as int;
+            return SafeArea(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.7),
+                child: ListView(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+                  children: [
+                    const Text('Scheduled AI calls', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 4),
+                    Text('$queued call${queued == 1 ? '' : 's'} waiting in the queue right now (includes automatic retries).',
+                        style: const TextStyle(color: AppColors.textSecondary, fontSize: 13)),
+                    const SizedBox(height: 12),
+                    if (rows.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 24),
+                        child: Center(child: Text('No schedules yet.')),
+                      ),
+                    for (final r in rows)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(
+                          r['status'] == 'pending'
+                              ? Icons.schedule_rounded
+                              : r['status'] == 'queued'
+                                  ? Icons.check_circle_rounded
+                                  : Icons.cancel_rounded,
+                          color: r['status'] == 'cancelled' ? AppColors.textTertiary : AppColors.secondary,
+                        ),
+                        title: Text('${Formatters.dueMonth(r['due_month'] ?? '')} dues'),
+                        subtitle: Text(
+                          '${Formatters.dateTime(DateTime.tryParse(r['run_at'] ?? '')?.toLocal())} · '
+                          '${r['status'] == 'queued' ? '${r['queued_count'] ?? 0} calls placed in queue' : r['status']}',
+                        ),
+                        trailing: r['status'] == 'pending'
+                            ? TextButton(
+                                onPressed: () async {
+                                  await service.cancel(r['id']);
+                                  setSheet(() {});
+                                },
+                                child: const Text('Cancel'),
+                              )
+                            : null,
+                      ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
   }
 
   // ── Auto Call Aggregated Client ──
@@ -687,6 +831,30 @@ class _DuesListScreenState extends ConsumerState<DuesListScreen> {
                         'Send AI Reminder Calls to All',
                         style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
                       ),
+                    ),
+                  ),
+
+                if (_selectedMonth != null && _filteredDues.any((d) => d is MonthlyDueModel && !d.isPaid))
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _scheduleCalls,
+                            icon: const Icon(Icons.schedule_send_rounded, size: 18),
+                            label: const Text('Schedule calls'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _showSchedules,
+                            icon: const Icon(Icons.event_note_rounded, size: 18),
+                            label: const Text('My schedules'),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
 

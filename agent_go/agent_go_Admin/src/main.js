@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { aiCallsViewHtml, loadAiCalls } from './aicalls.js';
 import Chart from 'chart.js/auto';
 
 const SUPABASE_URL = 'https://covwkeaxwcrpyfxverkz.supabase.co';
@@ -110,12 +111,68 @@ function render() {
             </div>
             <button type="submit" class="primary-btn">Sign In</button>
             <p id="login-error" class="error-msg"></p>
+            <p style="text-align:center;margin-top:14px;">
+              <a href="#" id="forgot-link" style="color:var(--primary);font-weight:600;text-decoration:none;">Forgot password?</a>
+            </p>
+          </form>
+
+          <!-- Step 1: ask for the reset code -->
+          <form id="reset-request-form" style="display:none;">
+            <p class="help-text" style="margin-bottom:16px;">Enter your admin email. We will send a 6-digit reset code to it.</p>
+            <div class="input-group">
+              <label>Email</label>
+              <input type="email" id="reset-email" placeholder="admin@agentgo.com" required />
+            </div>
+            <button type="submit" class="primary-btn">Send reset code</button>
+            <p id="reset-request-msg" class="success-msg"></p>
+            <p style="text-align:center;margin-top:14px;">
+              <a href="#" class="back-to-login" style="color:var(--text-muted);font-weight:600;text-decoration:none;">&larr; Back to sign in</a>
+            </p>
+          </form>
+
+          <!-- Step 2: enter the code + a new password -->
+          <form id="reset-confirm-form" style="display:none;">
+            <input type="hidden" id="reset-otp-email-store" />
+            <p class="help-text" style="margin-bottom:16px;">Enter the 6-digit code from your email and choose a new password.</p>
+            <div class="input-group">
+              <label>6-digit code</label>
+              <input type="text" id="reset-otp" inputmode="numeric" maxlength="6" placeholder="123456" required />
+            </div>
+            <div class="input-group">
+              <label>New password</label>
+              <input type="password" id="reset-new-password" minlength="6" placeholder="At least 6 characters" required />
+            </div>
+            <button type="submit" class="primary-btn">Set new password</button>
+            <p id="reset-confirm-msg" class="error-msg"></p>
+            <p style="text-align:center;margin-top:14px;">
+              <a href="#" class="back-to-login" style="color:var(--text-muted);font-weight:600;text-decoration:none;">&larr; Back to sign in</a>
+            </p>
           </form>
         </div>
       </div>
     `;
 
-    document.getElementById('login-form').addEventListener('submit', async (e) => {
+    const loginForm = document.getElementById('login-form');
+    const requestForm = document.getElementById('reset-request-form');
+    const confirmForm = document.getElementById('reset-confirm-form');
+    const showOnly = (el) => {
+      [loginForm, requestForm, confirmForm].forEach((f) => (f.style.display = 'none'));
+      el.style.display = 'block';
+    };
+
+    document.getElementById('forgot-link').addEventListener('click', (e) => {
+      e.preventDefault();
+      document.getElementById('reset-email').value = document.getElementById('email').value || '';
+      showOnly(requestForm);
+    });
+    document.querySelectorAll('.back-to-login').forEach((a) =>
+      a.addEventListener('click', (e) => {
+        e.preventDefault();
+        showOnly(loginForm);
+      })
+    );
+
+    loginForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const email = document.getElementById('email').value;
       const password = document.getElementById('password').value;
@@ -133,6 +190,70 @@ function render() {
       }
     });
 
+    // Step 1: send the recovery code to the email.
+    requestForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = document.getElementById('reset-email').value.trim();
+      const btn = e.target.querySelector('button');
+      const msg = document.getElementById('reset-request-msg');
+      msg.className = 'help-text';
+      msg.innerText = '';
+      btn.innerText = 'Sending...';
+      btn.disabled = true;
+
+      const { error } = await supabase.auth.resetPasswordForEmail(email);
+      btn.disabled = false;
+      if (error) {
+        msg.className = 'error-msg';
+        msg.innerText = error.message;
+        btn.innerText = 'Send reset code';
+      } else {
+        document.getElementById('reset-otp-email-store').value = email;
+        showOnly(confirmForm);
+        const cmsg = document.getElementById('reset-confirm-msg');
+        cmsg.className = 'success-msg';
+        cmsg.innerText = `Code sent to ${email}. Check your inbox (and spam).`;
+      }
+    });
+
+    // Step 2: verify the code, then set the new password.
+    confirmForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = document.getElementById('reset-otp-email-store').value;
+      const token = document.getElementById('reset-otp').value.trim();
+      const newPassword = document.getElementById('reset-new-password').value;
+      const btn = e.target.querySelector('button');
+      const msg = document.getElementById('reset-confirm-msg');
+      btn.innerText = 'Verifying...';
+      btn.disabled = true;
+
+      const { error: vErr } = await supabase.auth.verifyOtp({ email, token, type: 'recovery' });
+      if (vErr) {
+        msg.className = 'error-msg';
+        msg.innerText = `Code did not work: ${vErr.message}`;
+        btn.innerText = 'Set new password';
+        btn.disabled = false;
+        return;
+      }
+      const { error: uErr } = await supabase.auth.updateUser({ password: newPassword });
+      btn.disabled = false;
+      if (uErr) {
+        msg.className = 'error-msg';
+        msg.innerText = uErr.message;
+        btn.innerText = 'Set new password';
+      } else {
+        msg.className = 'success-msg';
+        msg.innerText = 'Password changed. Signing you in...';
+        // verifyOtp created a session; if the account is not admin, drop it.
+        const { data: u } = await supabase.auth.getUser();
+        if (u?.user?.app_metadata?.role !== 'admin') {
+          await supabase.auth.signOut();
+          msg.className = 'error-msg';
+          msg.innerText = 'Password changed, but this account is not an admin.';
+        }
+      }
+    });
+
   } else {
     app.innerHTML = `
       <div class="dashboard">
@@ -144,6 +265,7 @@ function render() {
           <nav>
             <a href="#" class="tab-link active" data-tab="agents">Agents</a>
             <a href="#" class="tab-link" data-tab="revenue">Revenue</a>
+            <a href="#" class="tab-link" data-tab="aicalls">AI Calls &amp; Profit</a>
             <a href="#" class="tab-link" data-tab="celebrations">Global Celebrations</a>
             <a href="#" class="tab-link" data-tab="plans">Manage Plans</a>
           </nav>
@@ -239,6 +361,8 @@ function render() {
                 </div>
             </div>
           </div>
+
+          ${aiCallsViewHtml()}
 
           <div class="view hidden" id="celebrations-view">
              <div class="view-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
@@ -828,6 +952,7 @@ function render() {
       const views = {
         'agents': document.getElementById('agents-view'),
         'revenue': document.getElementById('revenue-view'),
+        'aicalls': document.getElementById('aicalls-view'),
         'celebrations': document.getElementById('celebrations-view'),
         'plans': document.getElementById('plans-view'),
         'clients': document.getElementById('clients-view'),
@@ -858,6 +983,9 @@ function render() {
         } else if (view === 'revenue') {
             pageTitle.innerText = 'Revenue Analysis';
             loadRevenue();
+        } else if (view === 'aicalls') {
+            pageTitle.innerText = 'AI Calls: Cost & Profit';
+            loadAiCalls(supabase);
         } else if (view === 'celebrations') {
             pageTitle.innerText = 'Global Celebrations';
             loadCelebrations();

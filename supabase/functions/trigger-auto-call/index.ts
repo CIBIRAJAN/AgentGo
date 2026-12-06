@@ -1,20 +1,17 @@
 // trigger-auto-call
-// Places an AI reminder call through ElevenLabs on behalf of the signed-in agent.
-// Works with any number imported into ElevenLabs: an Indian SIP trunk number
-// (Vobiz, Plivo, ...), an Exotel ExoPhone, or a Twilio number. The provider is
-// detected from the imported number, so no code change is needed when it changes.
+// Places an AI reminder call through ElevenLabs on behalf of the signed-in agent,
+// or on behalf of an agent when the background job (bulk / scheduled / retry)
+// calls it with the shared secret.
 //
 // Required secrets (Supabase Dashboard > Edge Functions > Secrets):
-//   ELEVENLABS_API_KEY           - a NEW, rotated ElevenLabs key (the old one leaked in git)
-//   ELEVENLABS_AGENT_ID          - agent_3801m83cq3wefp6t1mpcq09xmmcs ("AgentGo Premium Reminder (Tamil)")
-//   ELEVENLABS_PHONE_NUMBER_ID   - the phnum_... id of the number imported into ElevenLabs (Vobiz/Exotel/Twilio)
+//   ELEVENLABS_API_KEY
 // Optional:
+//   ELEVENLABS_AGENT_ID_OVERRIDE / ELEVENLABS_PHONE_NUMBER_ID_OVERRIDE - replace the defaults below
 //   ELEVENLABS_PROVIDER          - twilio | sip_trunk | exotel (skips auto-detection)
 //   ELEVENLABS_API_BASE          - e.g. https://api.in.residency.elevenlabs.io for India residency
-// SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY are provided automatically.
 //
 // Security properties:
-//   * Caller must be signed in (JWT verified here and by the gateway).
+//   * Caller must be signed in, or be the background job (secret checked in the DB).
 //   * The phone number is read from the client row in the database, never from the
 //     request body, so the endpoint can't be used to call arbitrary numbers.
 //   * The client must belong to the caller (or to an agent the caller manages).
@@ -30,6 +27,8 @@ const corsHeaders = {
 };
 
 const MID_PLAN_FREE_CALLS = 10;
+const DEFAULT_AGENT_ID = "agent_3801m83cq3wefp6t1mpcq09xmmcs"; // AgentGo Premium Reminder (Tamil)
+const DEFAULT_PHONE_NUMBER_ID = "phnum_2801m93mazedewz9fg377dxs2wqj"; // Vobiz +91 80 6426 4631 (SIP trunk)
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -69,13 +68,48 @@ async function detectProvider(apiBase: string, apiKey: string, phoneId: string):
       if (typeof info.provider === "string" && OUTBOUND_PATH[info.provider]) return info.provider;
     }
   } catch { /* fall through */ }
-  return "twilio";
+  return "sip_trunk"; // the current number is a Vobiz SIP trunk
 }
 
 function spacedPolicy(p: string) {
   return p.toString().replace(/(\d{2})/g, "$1 ").trim();
 }
 
+const TAMIL_MONTHS: Record<string, string> = {
+  january: "ஜனவரி", february: "பிப்ரவரி", march: "மார்ச்", april: "ஏப்ரல்",
+  may: "மே", june: "ஜூன்", july: "ஜூலை", august: "ஆகஸ்ட்",
+  september: "செப்டம்பர்", october: "அக்டோபர்", november: "நவம்பர்", december: "டிசம்பர்",
+  jan: "ஜனவரி", feb: "பிப்ரவரி", mar: "மார்ச்", apr: "ஏப்ரல்", jun: "ஜூன்", jul: "ஜூலை",
+  aug: "ஆகஸ்ட்", sep: "செப்டம்பர்", sept: "செப்டம்பர்", oct: "அக்டோபர்", nov: "நவம்பர்", dec: "டிசம்பர்",
+};
+
+// "December 2026" -> "டிசம்பர் 2026" so the Tamil voice reads it naturally.
+function tamilMonths(text: string) {
+  return text.replace(/[A-Za-z]+/g, (w) => TAMIL_MONTHS[w.toLowerCase()] ?? w);
+}
+
+// 1500 -> "1500", 1500.5 -> "1500.50" (no ".00" read aloud).
+function spokenAmount(n: number) {
+  return Number.isInteger(n) ? String(n) : n.toFixed(2);
+}
+
+const EN_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
+  "October", "November", "December"];
+
+// "2026-12" -> "December 2026"; anything else is returned unchanged.
+function monthLabel(dueMonth: string) {
+  const m = /^(\d{4})-(\d{2})$/.exec(dueMonth.trim());
+  return m ? `${EN_MONTHS[Number(m[2]) - 1] ?? m[2]} ${m[1]}` : dueMonth;
+}
+
+// Fill `{placeholder}` tokens in a template.
+function applyTemplate(tpl: string, vars: Record<string, string>) {
+  return tpl.replace(/\{(\w+)\}/g, (_m, k) => vars[k] ?? "");
+}
+
+// One-way reminder: the agent speaks this as its first message and hangs up.
+// When a matching template is found in app_content (passed as [template]) it is
+// used, so the call script can be edited in Supabase without redeploying.
 function buildCallContext(o: {
   clientName: string;
   agentName: string;
@@ -84,12 +118,57 @@ function buildCallContext(o: {
   dueMonth: string;
   isOverdue: boolean;
   overdueMonths: number;
+  language?: string;
+  template?: string | null;
 }) {
   const policy = spacedPolicy(o.policy);
-  if (o.isOverdue) {
-    return `வணக்கம் ${o.clientName}, இது உங்கள் எல்ஐசி ஏஜெண்ட் ${o.agentName}-இன் Over due Remainder அழைப்பு. உங்களின் எல்ஐசி பாலிசி எண் ${policy}, கடந்த ${o.overdueMonths} மாதங்களாக செலுத்தப்படாமல் நிலுவையில் உள்ளது. உங்களின் மொத்த நிலுவைத் தொகை ரூபாய் ${o.amount}. இதனை உடனடியாக செலுத்தவும், இல்லையெனில் உங்கள் பாலிசி Close ஆகி விடும. தகவல் அறிய உங்கள் எல்ஐசி ஏஜெண்டை அணுகவும். நன்றி.`;
+  const monthText =
+    o.language === "en" ? monthLabel(o.dueMonth) : tamilMonths(monthLabel(o.dueMonth));
+  if (o.template && o.template.trim()) {
+    return applyTemplate(o.template, {
+      clientName: o.clientName,
+      agentName: o.agentName,
+      policy,
+      amount: o.amount,
+      dueMonth: monthText,
+      overdueMonths: String(o.overdueMonths),
+    });
   }
-  return `வணக்கம் ${o.clientName}, இது உங்கள் எல்ஐசி ஏஜெண்ட் ${o.agentName}-இன் LIC remainder அழைப்பு. உங்கள் எல்ஐசி பாலிசி எண் ${policy} உடைய, ${o.dueMonth} மாதத்திற்கான தவணைத் தொகை ரூபாய் ${o.amount} இன்னும் செலுத்தப்படாமல் உள்ளது. தாங்கள் அந்தத் தொகையை சீக்கிரம் செலுத்தவும், இல்லையெனில் உங்களின் எல்ஐசி ஏஜெண்டை அணுகவும். நன்றி.`;
+  if (o.language === "en") {
+    const intro = `Hello ${o.clientName}, this is a reminder call from your LIC agent ${o.agentName}. Your policy number is ${policy}.`;
+    const outro = `For more details, please contact your LIC agent ${o.agentName}. Thank you.`;
+    if (o.isOverdue) {
+      return `${intro} The total premium of rupees ${o.amount} for the last ${o.overdueMonths} months is still unpaid. ${outro}`;
+    }
+    return `${intro} The premium of rupees ${o.amount} for ${monthLabel(o.dueMonth)} is still unpaid. ${outro}`;
+  }
+  const intro = `வணக்கம் ${o.clientName}, இது உங்கள் எல்ஐசி ஏஜெண்ட் ${o.agentName}-இன் எல்ஐசி ரிமைண்டர் அழைப்பு. உங்கள் பாலிசி எண் ${policy}.`;
+  const outro = `மேலும் விவரங்கள் அறிய உங்கள் எல்ஐசி ஏஜெண்ட் ${o.agentName}-ஐ தொடர்பு கொள்ளவும். நன்றி.`;
+  if (o.isOverdue) {
+    return `${intro} கடந்த ${o.overdueMonths} மாதங்களுக்கான மொத்த தவணைத் தொகை ரூபாய் ${o.amount} இன்னும் கட்டப்படவில்லை. ${outro}`;
+  }
+  return `${intro} ${tamilMonths(monthLabel(o.dueMonth))} மாதத்திற்கான தவணைத் தொகை ரூபாய் ${o.amount} இன்னும் கட்டப்படவில்லை. ${outro}`;
+}
+
+// Turns a dial error into a status + a reason the agent can understand.
+function classifyDialError(raw: string): { status: string; reason: string } {
+  const r = raw.toLowerCase();
+  if (r.includes("408") || r.includes("ringing timeout") || r.includes("no answer") || r.includes("480")) {
+    return { status: "no-answer", reason: "Client did not answer. The phone rang until the timeout." };
+  }
+  if (r.includes("486") || r.includes("busy")) {
+    return { status: "busy", reason: "Client's line was busy." };
+  }
+  if (r.includes("603") || r.includes("decline") || r.includes("rejected")) {
+    return { status: "busy", reason: "Client rejected the call." };
+  }
+  if (r.includes("404") || r.includes("484") || r.includes("not found") || r.includes("invalid")) {
+    return { status: "failed", reason: "Phone number is not reachable or invalid. Check the client's number." };
+  }
+  if (r.includes("402") || r.includes("insufficient") || r.includes("balance")) {
+    return { status: "failed", reason: "Calling provider balance is low. Recharge the Vobiz account." };
+  }
+  return { status: "failed", reason: `Call could not be connected (${raw.slice(0, 200)}).` };
 }
 
 Deno.serve(async (req: Request) => {
@@ -100,21 +179,14 @@ Deno.serve(async (req: Request) => {
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   const elevenKey = Deno.env.get("ELEVENLABS_API_KEY");
-  const elevenAgentId = Deno.env.get("ELEVENLABS_AGENT_ID");
-  const elevenPhoneId = Deno.env.get("ELEVENLABS_PHONE_NUMBER_ID");
+  // Not secret: the Tamil reminder agent and the Vobiz number imported into
+  // the same ElevenLabs workspace. *_OVERRIDE secrets can replace them.
+  const elevenAgentId = Deno.env.get("ELEVENLABS_AGENT_ID_OVERRIDE") || DEFAULT_AGENT_ID;
+  const elevenPhoneId = Deno.env.get("ELEVENLABS_PHONE_NUMBER_ID_OVERRIDE") || DEFAULT_PHONE_NUMBER_ID;
 
   if (!elevenKey || !elevenAgentId || !elevenPhoneId) {
     return json({ error: "Auto call is not configured on the server (missing ElevenLabs secrets)." }, 500);
   }
-
-  // 1. Who is calling?
-  const authHeader = req.headers.get("Authorization");
-  if (!authHeader) return json({ error: "Not signed in" }, 401);
-  const userClient = createClient(supabaseUrl, anonKey, {
-    global: { headers: { Authorization: authHeader } },
-  });
-  const { data: { user }, error: authError } = await userClient.auth.getUser();
-  if (authError || !user) return json({ error: "Not signed in" }, 401);
 
   const admin = createClient(supabaseUrl, serviceKey, {
     auth: { autoRefreshToken: false, persistSession: false },
@@ -127,12 +199,36 @@ Deno.serve(async (req: Request) => {
     return json({ error: "Invalid JSON body" }, 400);
   }
 
+  // 1. Who is calling? Either a signed-in agent, or the background job
+  //    (bulk / scheduled / retry calls) acting for an agent, proven by the
+  //    shared secret only the database knows.
+  const authHeader = req.headers.get("Authorization");
+  if (!authHeader) return json({ error: "Not signed in" }, 401);
+  let user: { id: string; user_metadata?: Record<string, unknown> };
+  const cronSecret = req.headers.get("x-cron-secret");
+  const isInternal = body.internal === true && !!cronSecret;
+  if (isInternal) {
+    const { data: okSecret } = await admin.rpc("check_cron_secret", { p_secret: cronSecret });
+    if (okSecret !== true || typeof body.acting_user_id !== "string") return json({ error: "Forbidden" }, 403);
+    user = { id: body.acting_user_id as string, user_metadata: {} };
+  } else {
+    const userClient = createClient(supabaseUrl, anonKey, {
+      global: { headers: { Authorization: authHeader } },
+    });
+    const { data, error: authError } = await userClient.auth.getUser();
+    if (authError || !data.user) return json({ error: "Not signed in" }, 401);
+    user = data.user;
+  }
+  const source = isInternal && typeof body.source === "string" ? body.source : "manual";
+  const retryOf = isInternal && typeof body.retry_of === "string" ? body.retry_of : null;
+  const retryCount = isInternal ? Number(body.retry_count ?? 0) || 0 : 0;
+
   let clientId = (body.client_id as string) || null;
   const dueId = (body.due_id as string) || null;
   const isOverdue = body.is_overdue === true;
   const overdueMonths = Number(body.overdue_months ?? 0) || 0;
-  const amountDue = Number(body.amount_due ?? 0);
-  const dueMonth = String(body.due_month ?? "");
+  let amountDue = Number(body.amount_due ?? 0);
+  let dueMonth = String(body.due_month ?? "");
   let policyNumber = String(body.policy_number ?? "").trim();
 
   const uid = user.id;
@@ -150,11 +246,15 @@ Deno.serve(async (req: Request) => {
   if (dueId) {
     const { data: due } = await admin
       .from("monthly_dues")
-      .select("id, user_id, policy_number, client_id")
+      .select("id, user_id, policy_number, client_id, total_premium, due_month, status")
       .eq("id", dueId)
       .maybeSingle();
     if (!due || !(await mayActFor(due.user_id))) return json({ error: "Due not found" }, 404);
+    if (isInternal && due.status !== "pending") return json({ error: "Due already paid" }, 409);
     dueOwnerId = due.user_id;
+    // Queued calls carry only the due id: take the amount and month from it.
+    if (!amountDue) amountDue = Number(due.total_premium ?? 0);
+    if (!dueMonth) dueMonth = String(due.due_month ?? "");
     policyNumber = due.policy_number?.toString() ?? policyNumber;
     clientId = clientId ?? due.client_id ?? null;
   }
@@ -178,7 +278,7 @@ Deno.serve(async (req: Request) => {
   // 4. Load the client and check the caller may act on it
   const { data: clientRow, error: clientErr } = await admin
     .from("client")
-    .select("id, user_id, full_name, mobile_number, mobile_number_cc, Policy_Number")
+    .select("id, user_id, full_name, mobile_number, mobile_number_cc, Policy_Number, call_language")
     .eq("id", clientId)
     .maybeSingle();
   if (clientErr || !clientRow) return json({ error: "Client not found" }, 404);
@@ -208,6 +308,8 @@ Deno.serve(async (req: Request) => {
     return json({ error: `You have used all ${MID_PLAN_FREE_CALLS} AI calls for this month.`, code: "limit_reached" }, 402);
   }
 
+  const language = clientRow.call_language === "en" ? "en" : "ta";
+
   // 6. Log the attempt
   const { data: log } = await admin
     .from("call_logs")
@@ -218,13 +320,31 @@ Deno.serve(async (req: Request) => {
       phone_number: phone,
       policy_number: policyNumber,
       status: "initiated",
+      source,
+      retry_of: retryOf,
+      retry_count: retryCount,
+      language,
     })
     .select("id")
     .single();
 
   const agentName = profile.name || (user.user_metadata?.full_name as string) || "AgentGo";
   const clientName = (clientRow.full_name as string) || String(body.client_name ?? "");
-  const amount = amountDue.toFixed(2);
+  const amount = spokenAmount(amountDue);
+
+  // Editable call script from app_content (falls back to the built-in text).
+  const scriptKey = `call_script_${language}${isOverdue ? "_overdue" : ""}`;
+  let callTemplate: string | null = null;
+  try {
+    const { data: tplRow } = await admin
+      .from("app_content")
+      .select("value")
+      .eq("Key", scriptKey)
+      .maybeSingle();
+    callTemplate = (tplRow?.value as string) ?? null;
+  } catch (_e) {
+    callTemplate = null;
+  }
 
   // 7. Place the call
   let callOk = false;
@@ -247,7 +367,7 @@ Deno.serve(async (req: Request) => {
             agent_name: agentName,
             policy_number: spacedPolicy(policyNumber),
             amount_due: amount,
-            pending_due_month: dueMonth,
+            pending_due_month: language === "en" ? monthLabel(dueMonth) : tamilMonths(monthLabel(dueMonth)),
             call_context: buildCallContext({
               clientName,
               agentName,
@@ -256,8 +376,11 @@ Deno.serve(async (req: Request) => {
               dueMonth,
               isOverdue,
               overdueMonths,
+              language,
+              template: callTemplate,
             }),
           },
+          ...(language === "en" ? { conversation_config_override: { agent: { language: "en" } } } : {}),
         },
         telephony_call_config: { ringing_timeout_secs: 45 },
       }),
@@ -274,13 +397,24 @@ Deno.serve(async (req: Request) => {
   }
 
   // 8. Record the outcome
+  // The final outcome (responded / failed) is filled in later by sync-call-status.
+  const dialError = !callOk && errorReason ? classifyDialError(errorReason) : null;
   if (log?.id) {
     await admin
       .from("call_logs")
       .update(
         callOk
-          ? { transcript: conversationId ? `conversation_id: ${conversationId}` : null, error_reason: null }
-          : { status: "failed", error_reason: errorReason },
+          ? {
+            conversation_id: conversationId,
+            transcript: conversationId ? `conversation_id: ${conversationId}` : null,
+            error_reason: null,
+          }
+          : {
+            status: dialError!.status,
+            error_reason: dialError!.reason,
+            ended_by: "network",
+            synced_at: new Date().toISOString(),
+          },
       )
       .eq("id", log.id);
   }
@@ -297,7 +431,7 @@ Deno.serve(async (req: Request) => {
     sent_at: new Date().toISOString(),
   });
 
-  if (!callOk) return json({ error: errorReason ?? "Call failed", call_log_id: log?.id }, 502);
+  if (!callOk) return json({ error: dialError?.reason ?? errorReason ?? "Call failed", call_log_id: log?.id }, 502);
 
   // 9. Count usage against the caller's plan
   if (plan === "mid") {

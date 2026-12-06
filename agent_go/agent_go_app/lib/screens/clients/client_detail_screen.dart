@@ -58,6 +58,7 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
   bool _uploadingImage = false;
 
   bool get _isNew => widget.client == null;
+  String _callLanguage = 'ta';
 
   @override
   void initState() {
@@ -73,6 +74,7 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
     _addressCtrl = TextEditingController(text: c?.address ?? '');
     _planCtrl = TextEditingController(text: c?.plan ?? '');
     _modeCtrl = TextEditingController(text: c?.mode ?? '');
+    _callLanguage = c?.callLanguage == 'en' ? 'en' : 'ta';
     _amountCtrl = TextEditingController(text: c?.premium ?? '');
     _sumCtrl = TextEditingController(text: c?.sum ?? '');
     _emailCtrl = TextEditingController(text: c?.email ?? '');
@@ -204,6 +206,7 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
         if (_doc != null) 'Date of commision': _doc!.toIso8601String().split('T').first,
         if (imageUrl != null) 'profile_image_url': imageUrl,
         if (widget.ownerId != null) 'user_id': widget.ownerId,
+        'call_language': _callLanguage,
       };
 
       if (_isNew) {
@@ -773,6 +776,18 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
                     if (d != null) setState(() => _doc = d);
                   },
                 ),
+                const SizedBox(height: 12),
+                const Text('AI reminder call language',
+                    style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.textSecondary)),
+                const SizedBox(height: 8),
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: 'ta', label: Text('தமிழ்'), icon: Icon(Icons.record_voice_over_rounded)),
+                    ButtonSegment(value: 'en', label: Text('English'), icon: Icon(Icons.translate_rounded)),
+                  ],
+                  selected: {_callLanguage},
+                  onSelectionChanged: (v) => setState(() => _callLanguage = v.first),
+                ),
               ],
 
               // Dates info (view only)
@@ -780,6 +795,9 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
                 const SizedBox(height: 24),
                 _SectionHeader(title: 'Dates'),
                 const SizedBox(height: 12),
+                _InfoRow(
+                    label: 'AI call language',
+                    value: _callLanguage == 'en' ? 'English' : 'Tamil'),
                 if (widget.client!.dateOfBirth != null)
                   _InfoRow(
                       label: 'Date of Birth',

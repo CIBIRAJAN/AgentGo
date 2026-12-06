@@ -13,6 +13,8 @@ class ClientModel {
   final String? address;
   final String? mobileNumber;
   final String? mobileNumberCc;
+  /// Language of AI reminder calls: 'ta' (Tamil, default) or 'en'.
+  final String? callLanguage;
   final DateTime? dateOfBirth;
   final String? profilePicture;
   final String? profileImageUrl;
@@ -41,6 +43,7 @@ class ClientModel {
     this.address,
     this.mobileNumber,
     this.mobileNumberCc,
+    this.callLanguage,
     this.dateOfBirth,
     this.profilePicture,
     this.profileImageUrl,
@@ -73,6 +76,7 @@ class ClientModel {
       address: json['Address'] as String?,
       mobileNumber: json['mobile_number'] as String?,
       mobileNumberCc: json['mobile_number_cc'] as String?,
+      callLanguage: json['call_language'] as String?,
       dateOfBirth: json['date_of_birth'] != null
           ? DateTime.tryParse(json['date_of_birth'] as String)
           : null,

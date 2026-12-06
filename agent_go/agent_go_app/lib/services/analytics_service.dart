@@ -39,8 +39,22 @@ class AnalyticsService {
     return (response as List).cast<Map<String, dynamic>>();
   }
 
+  /// Ask the server to check with ElevenLabs how pending AI calls ended, so
+  /// they move into Responded or Failed. Never throws: the lists still load
+  /// with what the database already has.
+  Future<void> syncCallStatus() async {
+    try {
+      await _client.functions
+          .invoke('sync-call-status', body: {'user_ids': _targetUserIds})
+          .timeout(const Duration(seconds: 20));
+    } catch (_) {
+      // Network or server problem: keep the current data.
+    }
+  }
+
   /// Get call statistics (responded vs failed).
   Future<Map<String, int>> getCallStats() async {
+    await syncCallStatus();
     final completed = await _client
         .from('call_logs')
         .select('*')
@@ -64,7 +78,7 @@ class AnalyticsService {
   Future<List<Map<String, dynamic>>> getCallLogDetails(bool successful) async {
     var query = _client
         .from('call_logs')
-        .select('*, client:client_id(full_name)')
+        .select('*, client:client_id(full_name, mobile_number, mobile_number_cc), due:due_id(total_premium, due_month)')
         .filter('user_id', 'in', _targetUserIds);
 
     if (successful) {

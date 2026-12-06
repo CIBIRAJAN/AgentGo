@@ -1,5 +1,7 @@
 import 'package:url_launcher/url_launcher.dart';
 
+import '../services/app_content_service.dart';
+
 /// Helper for launching phone calls, WhatsApp, and URLs.
 class UrlLauncherHelper {
   UrlLauncherHelper._();
@@ -75,13 +77,70 @@ class UrlLauncherHelper {
     }
   }
 
-  /// Generate a default premium reminder message.
+  /// Build the premium reminder message.
+  ///
+  /// Uses the `whatsapp_reminder_template` value from the `app_content` table
+  /// when present, so the message can be edited in Supabase without rebuilding
+  /// the app. Falls back to the built-in default if the template is missing.
+  static Future<String> premiumReminderMessageDynamic({
+    required String clientName,
+    required String policyNumber,
+    required String amount,
+    required String dueMonth,
+    String? agentName,
+  }) async {
+    final template = await AppContentService.get('whatsapp_reminder_template');
+    if (template != null && template.trim().isNotEmpty) {
+      return _fillTemplate(
+        template,
+        clientName: clientName,
+        policyNumber: policyNumber,
+        amount: amount,
+        dueMonth: dueMonth,
+        agentName: agentName,
+      );
+    }
+    return premiumReminderMessage(
+      clientName: clientName,
+      policyNumber: policyNumber,
+      amount: amount,
+      dueMonth: dueMonth,
+      agentName: agentName,
+    );
+  }
+
+  /// Substitute `{placeholder}` tokens in [template]. Any line that is left as
+  /// a bare "By" (because no agent name is set) is dropped.
+  static String _fillTemplate(
+    String template, {
+    required String clientName,
+    required String policyNumber,
+    required String amount,
+    required String dueMonth,
+    String? agentName,
+  }) {
+    final out = template
+        .replaceAll('{clientName}', clientName)
+        .replaceAll('{policyNumber}', policyNumber)
+        .replaceAll('{amount}', amount)
+        .replaceAll('{dueMonth}', dueMonth)
+        .replaceAll('{agentName}', (agentName ?? '').trim());
+    return out
+        .split('\n')
+        .where((line) => line.trim() != 'By')
+        .join('\n');
+  }
+
+  /// Built-in default premium reminder message (fallback).
   static String premiumReminderMessage({
     required String clientName,
     required String policyNumber,
     required String amount,
     required String dueMonth,
+    String? agentName,
   }) {
+    final signoff =
+        (agentName != null && agentName.trim().isNotEmpty) ? 'By ${agentName.trim()}\n' : '';
     return '''Dear $clientName,
 
 This is a friendly reminder that your LIC premium is due.
@@ -91,7 +150,6 @@ Amount: $amount
 Due Month: $dueMonth
 
 Please pay your premium at the earliest to keep your policy active.
-
-Thank you!''';
+${signoff}Thank you!''';
   }
 }

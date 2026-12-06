@@ -33,12 +33,41 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   final _phoneCtrl = TextEditingController();
   String? _profileUrl;
   bool _isUploadingImage = false;
+  bool? _autoRetry;
+
+  Future<void> _loadAutoRetry() async {
+    final uid = Supabase.instance.client.auth.currentUser?.id;
+    if (uid == null) return;
+    try {
+      final row = await Supabase.instance.client
+          .from('user')
+          .select('auto_retry_calls')
+          .eq('id', uid)
+          .maybeSingle();
+      if (mounted) setState(() => _autoRetry = row?['auto_retry_calls'] as bool? ?? true);
+    } catch (_) {}
+  }
+
+  Future<void> _setAutoRetry(bool v) async {
+    final uid = Supabase.instance.client.auth.currentUser?.id;
+    if (uid == null) return;
+    setState(() => _autoRetry = v);
+    try {
+      await Supabase.instance.client.from('user').update({'auto_retry_calls': v}).eq('id', uid);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _autoRetry = !v);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not save: $e')));
+      }
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     _authService = AuthService(Supabase.instance.client);
     _loadProfile();
+    _loadAutoRetry();
   }
 
   @override
@@ -403,6 +432,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             MaterialPageRoute(builder: (_) => const SubscriptionScreen()),
                           ).then((_) => _loadProfile());
                         },
+                      ),
+                      _MenuItem(
+                        icon: Icons.replay_circle_filled_rounded,
+                        label: 'Auto-retry AI calls',
+                        subtitle: 'Call again after 2 hours if not answered or busy (max 2 retries)',
+                        color: const Color(0xFF8B5CF6),
+                        onTap: _autoRetry == null ? null : () => _setAutoRetry(!_autoRetry!),
+                        trailing: Switch(
+                          value: _autoRetry ?? true,
+                          onChanged: _autoRetry == null ? null : _setAutoRetry,
+                        ),
                       ),
                       _MenuItem(
                         icon: Icons.language_rounded,

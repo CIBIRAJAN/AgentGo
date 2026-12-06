@@ -46,6 +46,27 @@ class NotificationService {
     }
   }
 
+  /// Show a phone notification right away (used for AI call results).
+  static Future<void> showNow(int id, String title, String body) async {
+    try {
+      await _localNotif.show(
+        id,
+        title,
+        body,
+        const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'auto_call_results',
+            'AI Call Results',
+            channelDescription: 'Result of each AI reminder call',
+            importance: Importance.high,
+            priority: Priority.high,
+          ),
+          iOS: DarwinNotificationDetails(),
+        ),
+      );
+    } catch (_) {}
+  }
+
   static Future<void> cancelNotificationsForDiary(String diaryId) async {
     final int baseId = diaryId.hashCode.abs() % 100000;
     await _localNotif.cancel(baseId * 3 + 1);

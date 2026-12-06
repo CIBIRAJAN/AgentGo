@@ -27,6 +27,7 @@ import '../../providers/notification_provider.dart';
 import '../../providers/user_provider.dart';
 import '../notifications/notification_screen.dart';
 import '../diary/diary_screen.dart';
+import '../calls/call_logs_screen.dart';
 import '../../components/common/upgrade_dialog.dart';
 import '../../config/supabase_config.dart';
 import '../../utils/url_launcher_helper.dart';
@@ -257,112 +258,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     }
   }
 
-  void _showCallDetails(bool successful) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => DraggableScrollableSheet(
-        initialChildSize: 0.7,
-        maxChildSize: 0.9,
-        minChildSize: 0.5,
-        builder: (_, scrollController) => Container(
-          decoration: const BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          child: Column(
-            children: [
-              const SizedBox(height: 12),
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.border,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(20),
-                child: Text(
-                  successful ? 'Responded Call Logs' : 'Failed Call Logs',
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-              ),
-              const Divider(height: 1),
-              Expanded(
-                child: FutureBuilder<List<Map<String, dynamic>>>(
-                  future: _analyticsService.getCallLogDetails(successful),
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState == ConnectionState.waiting) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
-                    if (snapshot.hasError ||
-                        !snapshot.hasData ||
-                        snapshot.data!.isEmpty) {
-                      return const Center(
-                        child: Text(
-                          'No call logs found.',
-                          style: TextStyle(color: AppColors.textTertiary),
-                        ),
-                      );
-                    }
-                    final logs = snapshot.data!;
-                    return ListView.builder(
-                      controller: scrollController,
-                      itemCount: logs.length,
-                      itemBuilder: (context, index) {
-                        final log = logs[index];
-                        final clientName =
-                            log['client']?['full_name'] ?? 'Unknown Client';
-                        final date = DateTime.parse(log['created_at']).toLocal();
-                        final reason = log['error_reason'] ?? 'No answer/Busy';
-
-                        return ListTile(
-                          leading: CircleAvatar(
-                            backgroundColor: (successful
-                                    ? AppColors.success
-                                    : AppColors.error)
-                                .withValues(alpha: 0.1),
-                            child: Icon(
-                                successful
-                                    ? Icons.phone_in_talk_rounded
-                                    : Icons.phone_missed_rounded,
-                                color: successful
-                                    ? AppColors.success
-                                    : AppColors.error,
-                                size: 20),
-                          ),
-                          title: Text(clientName,
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.w600)),
-                          subtitle: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(Formatters.dateTime(date)),
-                              if (!successful)
-                                Text('Reason: $reason',
-                                    style: const TextStyle(
-                                        color: AppColors.error, fontSize: 11)),
-                            ],
-                          ),
-                          trailing: successful
-                              ? const Text('Answered',
-                                  style: TextStyle(
-                                      color: AppColors.success, fontSize: 11))
-                              : null,
-                        );
-                      },
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+  // Opens the full Responded / Failed calls page, then refreshes the counts.
+  Future<void> _showCallDetails(bool successful) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => CallLogsScreen(responded: successful)),
     );
+    if (mounted) _loadDashboard();
   }
+
 
   bool _isBlocked() {
     final user = ref.read(userProvider).value;
